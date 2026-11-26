@@ -1267,6 +1267,7 @@ class USDComponentParser(USDStageParser):
         # partway through a failed modification is unusable.
         content = self._scene_content(scene_root=self._scene_root())
         root_shapes = ShapeCollection(content.root_shapes, reference_frame=world.root)
+        root_shapes.transform_all_shapes_to_own_frame()
         world.root.visual = root_shapes
         world.root.collision = root_shapes
         components = self._create_components(component_prims=content.component_prims)

@@ -348,6 +348,24 @@ def test_component_parser_gives_geometry_outside_every_component_to_the_root():
     )
 
 
+def test_component_parser_expresses_the_roots_geometry_in_the_roots_frame():
+    """
+    The root's shapes are placed in the root's frame, so they bound space as obstacles
+    do: their bounding boxes are those of the geometry outside every component.
+    """
+    world = parse_components(build_component_scene_stage())
+
+    [floor_extent] = world.root.collision.as_bounding_box_collection_in_frame(
+        world.root
+    ).bounding_boxes
+
+    bounds = floor_extent.to_array_bounds()
+    assert (bounds.lower.tolist(), bounds.upper.tolist()) == (
+        pytest.approx([0.0, 0.0, 0.0]),
+        pytest.approx([5.0, 5.0, 0.0]),
+    )
+
+
 def test_component_parser_names_the_root_after_the_prefix_without_a_default_prim():
     """
     Without a root prim, the root body takes the prefix and components their full path.
