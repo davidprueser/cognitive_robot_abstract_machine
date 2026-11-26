@@ -31,8 +31,9 @@ class USDStoreyScene(StoreyScene):
     """
     A storey read from a USD stage that :class:`USDComponentParser` turns into a world.
 
-    On creation it hides the elevator door and makes the floor a component of its own,
-    in the stage's session layer, so every world parsed from the stage shows both.
+    On creation it hides the elevator door and makes the floor and the walls a component
+    each, in the stage's session layer, so every world parsed from the stage shows these
+    changes.
     """
 
     stage: Usd.Stage
@@ -47,7 +48,8 @@ class USDStoreyScene(StoreyScene):
 
     wall_prim_path: str
     """
-    The prim holding the walls' geometry, whose top is the top of the storey.
+    The prim holding the walls' geometry, outside every component, whose top is the top
+    of the storey.
     """
 
     elevator_door_prim_path: str
@@ -67,8 +69,8 @@ class USDStoreyScene(StoreyScene):
 
     def __post_init__(self) -> None:
         """
-        Measures the storey, then hides the elevator door and makes the floor a
-        component in the stage's session layer.
+        Measures the storey, then hides the elevator door and makes the floor and the
+        walls a component each in the stage's session layer.
         """
         floor = self._aligned_extent(prim_path=self.floor_prim_path)
         walls = self._aligned_extent(prim_path=self.wall_prim_path)
@@ -86,9 +88,10 @@ class USDStoreyScene(StoreyScene):
         )
         self.stage.SetEditTarget(self.stage.GetSessionLayer())
         self.stage.GetPrimAtPath(self.elevator_door_prim_path).SetActive(False)
-        Usd.ModelAPI(self.stage.GetPrimAtPath(self.floor_prim_path)).SetKind(
-            Kind.Tokens.component
-        )
+        for prim_path in (self.floor_prim_path, self.wall_prim_path):
+            Usd.ModelAPI(self.stage.GetPrimAtPath(prim_path)).SetKind(
+                Kind.Tokens.component
+            )
 
     @classmethod
     def from_file(
@@ -123,8 +126,19 @@ class USDStoreyScene(StoreyScene):
         return USDComponentParser(stage=self.stage, prefix=prefix).create_world()
 
     def floor_body(self, *, world: World) -> Body:
+        return self._body_parsed_from(prim_path=self.floor_prim_path, world=world)
+
+    def wall_body(self, *, world: World) -> Body:
+        return self._body_parsed_from(prim_path=self.wall_prim_path, world=world)
+
+    def _body_parsed_from(self, *, prim_path: str, world: World) -> Body:
+        """
+        :param prim_path: A component of the stage.
+        :param world: A world :meth:`create_world` returned.
+        :return: The body the component was parsed into.
+        """
         scene_root = self.stage.GetDefaultPrim().GetPath()
-        name = Sdf.Path(self.floor_prim_path).MakeRelativePath(scene_root)
+        name = Sdf.Path(prim_path).MakeRelativePath(scene_root)
         return world.get_kinematic_structure_entity_by_name(
             PrefixedName(str(name), prefix=world.root.name.prefix)
         )

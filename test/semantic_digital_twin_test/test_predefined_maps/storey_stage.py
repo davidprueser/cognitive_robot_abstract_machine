@@ -63,6 +63,12 @@ class StoreyLayout:
     The west wall beside and above the doorway.
     """
 
+    west_wall_face: list[VolumetricBoundingBox]
+    """
+    The rectangles of the west wall's inner face around the doorway, flat across x,
+    which the stage holds as one mesh with the doorway cut out.
+    """
+
     ceiling: VolumetricBoundingBox
     """
     The ceiling, whose top is the top of the walls.
@@ -99,6 +105,11 @@ def storey_layout() -> StoreyLayout:
             box((-5.0, 0.75, 0.0), (-4.8, 4.0, 2.6)),
             box((-5.0, -0.75, 2.1), (-4.8, 0.75, 2.6)),
         ],
+        west_wall_face=[
+            box((-4.8, -4.0, 0.0), (-4.8, -0.75, 2.6)),
+            box((-4.8, 0.75, 0.0), (-4.8, 4.0, 2.6)),
+            box((-4.8, -0.75, 2.1), (-4.8, 0.75, 2.6)),
+        ],
         ceiling=box((-4.8, -4.0, 2.4), (5.0, 4.0, 2.6)),
         desk=box((1.0, 1.0, 0.0), (2.0, 2.0, 0.75)),
     )
@@ -118,6 +129,30 @@ def _define_box(stage: Usd.Stage, path: str, extent: VolumetricBoundingBox) -> N
         Gf.Vec3d(float(center.x), float(center.y), float(center.z))
     )
     cube.AddScaleOp().Set(Gf.Vec3f(extent.depth, extent.width, extent.height))
+
+
+def _define_wall_face(
+    stage: Usd.Stage, path: str, rectangles: list[VolumetricBoundingBox]
+) -> None:
+    """
+    Define one mesh at ``path`` of the rectangles, each flat across x and split into two
+    triangles.
+    """
+    points, indices = [], []
+    for rectangle in rectangles:
+        first = len(points)
+        x = rectangle.min_x
+        points += [
+            (x, rectangle.min_y, rectangle.min_z),
+            (x, rectangle.max_y, rectangle.min_z),
+            (x, rectangle.max_y, rectangle.max_z),
+            (x, rectangle.min_y, rectangle.max_z),
+        ]
+        indices += [first, first + 1, first + 2, first, first + 2, first + 3]
+    face = UsdGeom.Mesh.Define(stage, path)
+    face.CreatePointsAttr(points)
+    face.CreateFaceVertexCountsAttr([3] * (len(indices) // 3))
+    face.CreateFaceVertexIndicesAttr(indices)
 
 
 def _define_component(stage: Usd.Stage, path: str) -> None:
@@ -141,6 +176,7 @@ def build_storey_stage(layout: StoreyLayout) -> Usd.Stage:
     _define_box(stage, f"{StoreyPrimPath.FLOOR}/skirting", layout.skirting)
     for index, wall in enumerate(layout.west_walls):
         _define_box(stage, f"{StoreyPrimPath.WALL}/west_{index}", wall)
+    _define_wall_face(stage, f"{StoreyPrimPath.WALL}/west_face", layout.west_wall_face)
     _define_box(stage, f"{StoreyPrimPath.CEILING}/panel", layout.ceiling)
     for path, extent in [
         (StoreyPrimPath.ELEVATOR_DOOR, layout.elevator_door),

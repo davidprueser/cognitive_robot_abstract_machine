@@ -9,6 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+import trimesh
 
 from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -27,6 +28,7 @@ from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Color,
+    Mesh,
     Scale,
     VolumetricBoundingBox,
 )
@@ -73,6 +75,13 @@ class StoreyScene(ABC):
         """
         :param world: A world :meth:`create_world` returned.
         :return: The body holding the geometry of the storey's floor and nothing else.
+        """
+
+    @abstractmethod
+    def wall_body(self, *, world: World) -> Body:
+        """
+        :param world: A world :meth:`create_world` returned.
+        :return: The body holding the geometry of the storey's walls and nothing else.
         """
 
     @property
@@ -170,6 +179,12 @@ class StackedStoreyBuilding:
     the cabin's doors slide in.
     """
 
+    wall_collision_thickness: float = 0.02
+    """
+    The thickness a wall triangle's collision box gets across a direction the triangle
+    lies flat in.
+    """
+
     shaft_clearance: float = 0.1
     """
     The gap between the shaft's walls and the cabin with its doors open.
@@ -255,12 +270,14 @@ class StackedStoreyBuilding:
     ) -> Floor:
         """
         Add one copy of the storey scene at ``world_T_storey``, its floor annotated and
-        colliding as one slab up to the walking height.
+        colliding as one slab up to the walking height, and its walls colliding as
+        :meth:`_wall_triangle_boxes`.
 
         :return: The storey's floor annotation.
         """
         storey_world = self.storey.create_world(prefix=name)
         floor_body = self.storey.floor_body(world=storey_world)
+        wall_body = self.storey.wall_body(world=storey_world)
         shell = self.storey.shell
         slab = VolumetricBoundingBox(
             shell.min_x,
@@ -276,7 +293,20 @@ class StackedStoreyBuilding:
                 slab.center
             ).to_np()
         )
-        with storey_world.modify_world():
+        storey_root = storey_world.root
+        with world.modify_world():
+            world.merge_world(
+                storey_world,
+                root_connection=FixedConnection(
+                    parent=world.root,
+                    child=storey_root,
+                    parent_T_connection_expression=world_T_storey,
+                ),
+            )
+        floor_body = world.get_kinematic_structure_entity_by_name(floor_body.name)
+        wall_body = world.get_kinematic_structure_entity_by_name(wall_body.name)
+        with world.modify_world():
+            wall_body.collision = self._wall_triangle_boxes(walls=wall_body)
             floor_body.collision = ShapeCollection(
                 [
                     Box(
@@ -289,18 +319,42 @@ class StackedStoreyBuilding:
                 reference_frame=floor_body,
             )
             floor = Floor(root=floor_body)
-            storey_world.add_semantic_annotation(floor)
-        storey_root = storey_world.root
-        with world.modify_world():
-            world.merge_world(
-                storey_world,
-                root_connection=FixedConnection(
-                    parent=world.root,
-                    child=storey_root,
-                    parent_T_connection_expression=world_T_storey,
-                ),
-            )
+            world.add_semantic_annotation(floor)
         return floor
+
+    def _wall_triangle_boxes(self, *, walls: Body) -> ShapeCollection:
+        """
+        :param walls: The body holding the storey's walls.
+        :return: One box around each triangle of the walls' meshes, at least
+            :attr:`wall_collision_thickness` thick, and their other shapes as they are.
+            The box around a whole wall face spans the openings cut into it; the boxes
+            around its triangles leave them free.
+        """
+        shapes = []
+        for shape in walls.collision.shapes:
+            if not isinstance(shape, Mesh):
+                shapes.append(shape)
+                continue
+            corners = trimesh.transform_points(
+                shape.mesh.triangles.reshape(-1, 3), shape.origin.to_np()
+            ).reshape(-1, 3, 3)
+            lower, upper = corners.min(axis=1), corners.max(axis=1)
+            extents = np.maximum(upper - lower, self.wall_collision_thickness)
+            centers_and_extents = np.unique(
+                np.round(np.hstack([(lower + upper) / 2, extents]), 6), axis=0
+            )
+            shapes.extend(
+                Box(
+                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                        *center, reference_frame=walls
+                    ),
+                    scale=Scale(*extent),
+                )
+                for center, extent in zip(
+                    centers_and_extents[:, :3], centers_and_extents[:, 3:]
+                )
+            )
+        return ShapeCollection(shapes, reference_frame=walls)
 
     def _spawn_level(
         self,

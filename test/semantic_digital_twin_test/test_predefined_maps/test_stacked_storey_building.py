@@ -17,7 +17,7 @@ from .storey_stage import (
     build_storey_stage,
     storey_layout,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point2
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.predefined_maps.stacked_storey_building import (
     SpawnedStoreyBuilding,
@@ -26,6 +26,7 @@ from semantic_digital_twin.predefined_maps.stacked_storey_building import (
 from semantic_digital_twin.reasoning.predicates import InsideOf
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Elevator,
+    Floor,
     Level,
 )
 from semantic_digital_twin.world import World
@@ -193,6 +194,50 @@ def test_each_storey_floor_collides_as_one_slab_up_to_its_walking_height(
         for top in expected_tops
     ]
     assert [len(floor.root.visual.shapes) for floor in floors] == [2, 2]
+
+
+def test_each_storey_floor_is_annotated_in_the_world_it_was_spawned_into(
+    spawned_building,
+):
+    """
+    The floors handed back are the world's floor annotations, from the ground floor up,
+    so their free space can be built.
+    """
+    world = spawned_building.world
+    world_floors = world.get_semantic_annotations_by_type(Floor)
+    assert [floor._world for floor in spawned_building.spawned.floors] == [world] * 2
+    assert {id(floor) for floor in spawned_building.spawned.floors} == {
+        id(floor) for floor in world_floors
+    }
+
+
+def test_the_free_space_on_each_floor_reaches_into_the_elevator_doorway(
+    spawned_building,
+):
+    """
+    A wall face with the doorway cut out of it leaves the doorway free, so a robot can
+    plan its way to and from the elevator; the wall beside the doorway stays blocked.
+    """
+    door = spawned_building.layout.elevator_door
+    root = spawned_building.world.root
+    robot_radius = 0.1
+    just_inside = door.max_x + robot_radius / 2
+    at_the_doorway = Point2(
+        just_inside, (door.min_y + door.max_y) / 2, reference_frame=root
+    )
+    beside_the_doorway = Point2(just_inside, door.min_y - 1.0, reference_frame=root)
+    answers = []
+    for floor in spawned_building.spawned.floors:
+        free_space = floor.planar_free_space(
+            max_height=1.5, bloat_obstacles=robot_radius
+        )
+        answers.append(
+            (
+                free_space.is_free(point=at_the_doorway),
+                free_space.is_free(point=beside_the_doorway),
+            )
+        )
+    assert answers == [(True, False)] * len(spawned_building.levels)
 
 
 # %% elevator
