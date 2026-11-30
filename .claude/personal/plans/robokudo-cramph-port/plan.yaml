@@ -56,8 +56,9 @@ items:
   notes: 'Decided 2026-11-30: no pipeline node and no one-pipeline rule. PerceptionStatechartNode
     (was CASNode) is the base class of every RoboKudo node and requires PerceptionFrameContext
     (was CASAccess), the extension holding the current CAS, as giskardpy''s MotionStatechartNode
-    requires MotionControlContext. An executor extension PerceptionControl adds it in extend_context,
-    as giskardpy''s MotionControl does. The CAS and the extension stay two objects: a frame lives
+    requires MotionControlContext. No executor extension adds it (PerceptionControl was removed
+    on 2026-11-30: it only did what Executor.default_context_extensions does); RoboKudo''s executor
+    returns it from default_context_extensions. The CAS and the extension stay two objects: a frame lives
     from one capture to the next, the extension as long as the statechart, and a threaded annotator
     keeps writing into the CAS of its start. Annotator nodes work on the CAS; utility nodes (read
     frame, write the world) are plain perception nodes on the tick thread. Threaded annotators
@@ -125,7 +126,7 @@ items:
   notes: 'Meeting decision: a dedicated executor fetches the world from the world service,
     inserts it as the context''s world and executes the cramph it is given. In this wave the
     cramph comes from the process configuration (standalone mode); fetching it from coraplex
-    comes in the shared-statechart wave. Replaces RoboKudo.run for ported engines. Its default executor extensions include PerceptionControl.
+    comes in the shared-statechart wave. Replaces RoboKudo.run for ported engines. Its default_context_extensions return a PerceptionFrameContext.
     Ask whether
     its per-tick catch-all (an approved exception) survives or a failed node ends the cramph.
 

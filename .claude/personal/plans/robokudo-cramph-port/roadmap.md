@@ -6,8 +6,8 @@
   shell until the shell is deleted; never copy annotator logic.
 - Annotator nodes are dataclasses configured by their own fields, built on main, independent of
   fork PR #18 and cram2#933.
-- The CAS never leaves RoboKudo's process: it lives in PerceptionFrameContext, which the
-  PerceptionControl executor extension adds, and the node that captures a frame makes a fresh CAS
+- The CAS never leaves RoboKudo's process: it lives in PerceptionFrameContext, which RoboKudo's
+  executor returns from default_context_extensions, and the node that captures a frame makes a fresh CAS
   current. There is no pipeline node; frames may be captured anywhere in a statechart.
 - Every RoboKudo node subclasses PerceptionStatechartNode. An annotator writes only the CAS of its
   start and may read context extensions it never changes.
