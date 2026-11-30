@@ -32,7 +32,11 @@ from py_trees.common import Status
 from py_trees.composites import Sequence
 
 from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
-from robokudo.cas import CAS, CASViews
+from robokudo.identifier import BBIdentifier
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
 from krrood.patterns.called_positionally import called_positionally
@@ -66,14 +70,8 @@ class SlowAnnotator(ThreadedAnnotator):
 
     def compute(self) -> Status:
         """
-        Perform the main computation with artificial delay.
-
-        This method:
-
-        * Retrieves the color image from CAS
-        * Adds timestamp and visual markers
-        * Sleeps for configured duration
-        * Sets feedback message
+        Mark the color image of the common analysis structure with a timestamp and
+        visual markers, sleep for the configured duration and set the feedback message.
 
         :return: Success status after completion
         """
@@ -81,7 +79,9 @@ class SlowAnnotator(ThreadedAnnotator):
             "%s.compute(): Start doing the heavy stuff" % self.__class__.__name__
         )
 
-        self.color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
+        self.color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
         vis = copy.deepcopy(self.color)
 
         vis = cv2.putText(
@@ -190,21 +190,9 @@ class FailingAnnotator(ThreadedAnnotator):
 
 class FakeCollectionReaderAnnotator(BaseAnnotator):
     """
-    A simulated collection reader for testing pipeline behavior.
-
-    This annotator simulates a collection reader by:
-
-    * Waiting for a configurable number of iterations
-    * Creating synthetic CAS data
-    * Managing feedback messages
-    * Testing pipeline flow control
-
-    Used for:
-
-    * Pipeline integration testing
-    * Flow control verification
-    * Feedback message handling
-    * CAS creation testing
+    A simulated collection reader that puts synthetic data into a new common analysis
+    structure after a configurable number of iterations, for testing the flow control
+    and feedback messages of a pipeline.
     """
 
     def __init__(self, name: str = "FakeCollectionReader") -> None:
@@ -246,14 +234,8 @@ class FakeCollectionReaderAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Update the reader state and generate synthetic data.
-
-        This method:
-
-        * Increments internal counter
-        * Creates new CAS data after 3 iterations
-        * Sets appropriate feedback messages
-        * Updates processing status
+        Count the iteration, and on the third one put synthetic data into a new common
+        analysis structure and succeed, setting the feedback message accordingly.
 
         :return: Current processing status (RUNNING or SUCCESS)
         """
@@ -261,11 +243,13 @@ class FakeCollectionReaderAnnotator(BaseAnnotator):
         new_status = Status.SUCCESS if self.counter == 3 else Status.RUNNING
         if new_status == Status.SUCCESS:
             self.feedback_message = "Got sensor data!"
-            # Create a new CAS
+            # Create a new common analysis structure
             blackboard = Blackboard()
-            cas = CAS()
-            cas.percepts = [time.time()]
-            blackboard.set("CAS", cas)
+            common_analysis_structure = CommonAnalysisStructure()
+            common_analysis_structure.percepts = [time.time()]
+            blackboard.set(
+                BBIdentifier.COMMON_ANALYSIS_STRUCTURE, common_analysis_structure
+            )
 
         else:
             self.feedback_message = "Waiting for incoming sensor data ..."
@@ -316,7 +300,10 @@ class ScopedAnnotator(BaseAnnotator):
 
             def __init__(self) -> None:
                 """Initialize parameters with default analysis scope."""
-                self.analysis_scope = [CASViews.COLOR_IMAGE, CASViews.CLOUD]
+                self.analysis_scope = [
+                    CommonAnalysisStructureViews.COLOR_IMAGE,
+                    CommonAnalysisStructureViews.CLOUD,
+                ]
                 """ List of data types to analyze """
 
         # Overwrite the parameters explicitly to enable auto-completion
@@ -350,8 +337,6 @@ class ScopedAnnotator(BaseAnnotator):
         :return: Processing status
         :raises: Any exceptions are caught and raised to the blackboard
         """
-        # self.descriptor.parameters.analysis_scope = [ObjectHypothesis]  # test overwrite
-        # self.descriptor.parameters.analysis_scope = [CASViews.COLOR_IMAGE, CASViews.CLOUD]  # test overwrite
         self.descriptor.parameters.analysis_scope = []  # test overwrite => error case
 
         data_to_analyze = self.get_data_from_analysis_scope(
@@ -367,7 +352,7 @@ class ScopedAnnotator(BaseAnnotator):
                 print(f"OH ID: {object_hypothesis.id}")
         else:
             print(f"Annotator is in Scene-Analysis mode")
-            cloud = data_to_analyze[CASViews.CLOUD]
+            cloud = data_to_analyze[CommonAnalysisStructureViews.CLOUD]
             print(f"Cloud points: {len(cloud.points)}")
 
         return Status.SUCCESS

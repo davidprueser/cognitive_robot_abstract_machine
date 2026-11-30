@@ -10,8 +10,11 @@ import open3d
 import pytest
 
 from robokudo.types.cv import ColorToDepthRatio
-import robokudo.cas
-from robokudo.cas import CAS, CASViews
+import robokudo.common_analysis_structure
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.exceptions import PointCloudCameraModelMissing
 from robokudo.utils.o3d_helper import (
     place_bounding_box_on_target,
@@ -38,10 +41,14 @@ class TestUtilsO3DHelper(object):
     """
 
     @pytest.fixture
-    def cas(self, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic) -> CAS:
-        cas = robokudo.cas.CAS()
+    def common_analysis_structure(
+        self, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic
+    ) -> CommonAnalysisStructure:
+        common_analysis_structure = (
+            robokudo.common_analysis_structure.CommonAnalysisStructure()
+        )
         intrinsic_matrix = kinect_intrinsics.intrinsic_matrix
-        cas.pointcloud_camera_model = PinholeCameraModel(
+        common_analysis_structure.pointcloud_camera_model = PinholeCameraModel(
             image_resolution=CameraResolution(
                 width=kinect_intrinsics.width,
                 height=kinect_intrinsics.height,
@@ -50,8 +57,11 @@ class TestUtilsO3DHelper(object):
             focal_length_y=intrinsic_matrix[1, 1],
             principal_point=Point2(x=intrinsic_matrix[0, 2], y=intrinsic_matrix[1, 2]),
         )
-        cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
-        return cas
+        common_analysis_structure.set(
+            view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+            value=ColorToDepthRatio(),
+        )
+        return common_analysis_structure
 
     @pytest.fixture
     def kinect_intrinsics(self) -> open3d.camera.PinholeCameraIntrinsic:
@@ -62,11 +72,13 @@ class TestUtilsO3DHelper(object):
         return camera_intrinsics
 
     @pytest.fixture
-    def camera_model(self, cas: CAS) -> PinholeCameraModel:
+    def camera_model(
+        self, common_analysis_structure: CommonAnalysisStructure
+    ) -> PinholeCameraModel:
         """
         Provide the projection model associated with the test point cloud.
         """
-        return cas.pointcloud_camera_model
+        return common_analysis_structure.pointcloud_camera_model
 
     @pytest.fixture
     def pointcloud(self) -> open3d.geometry.PointCloud:
@@ -257,12 +269,16 @@ class TestUtilsO3DHelper(object):
         with pytest.raises(IndexError):
             create_oriented_bounding_box(bb_size, transform)
 
-    def test_get_2d_corner_points_from_3d_bb_basic_case(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_basic_case(
+        self, common_analysis_structure: CommonAnalysisStructure
+    ):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
 
-        result = get_2d_corner_points_from_3d_bb(cas, oriented_bounding_box)
+        result = get_2d_corner_points_from_3d_bb(
+            common_analysis_structure, oriented_bounding_box
+        )
 
         assert isinstance(result, np.ndarray)
         assert result.shape == (8, 2)
@@ -280,9 +296,11 @@ class TestUtilsO3DHelper(object):
             ]
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
-    def test_get_2d_corner_points_from_3d_bb_with_scaling(self, cas: CAS):
-        cas.set(
-            view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
+    def test_get_2d_corner_points_from_3d_bb_with_scaling(
+        self, common_analysis_structure: CommonAnalysisStructure
+    ):
+        common_analysis_structure.set(
+            view_name=robokudo.common_analysis_structure.CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
             value=ColorToDepthRatio(horizontal=2.0, vertical=2.0),
         )
 
@@ -290,7 +308,9 @@ class TestUtilsO3DHelper(object):
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
 
-        result = get_2d_corner_points_from_3d_bb(cas, oriented_bounding_box)
+        result = get_2d_corner_points_from_3d_bb(
+            common_analysis_structure, oriented_bounding_box
+        )
 
         assert isinstance(result, np.ndarray)
         assert result.shape == (8, 2)
@@ -308,12 +328,16 @@ class TestUtilsO3DHelper(object):
             ]
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
-    def test_get_2d_corner_points_from_3d_bb_far_from_camera(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_far_from_camera(
+        self, common_analysis_structure: CommonAnalysisStructure
+    ):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 10], R=np.eye(3), extent=[1, 1, 1]
         )
 
-        result = get_2d_corner_points_from_3d_bb(cas, oriented_bounding_box)
+        result = get_2d_corner_points_from_3d_bb(
+            common_analysis_structure, oriented_bounding_box
+        )
 
         assert isinstance(result, np.ndarray)
         assert result.shape == (8, 2)
@@ -332,48 +356,65 @@ class TestUtilsO3DHelper(object):
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
     def test_get_2d_corner_points_from_3d_bb_requires_camera_model(
-        self, cas: CAS
+        self, common_analysis_structure: CommonAnalysisStructure
     ) -> None:
         """
         Projection requires calibration for the current point cloud.
         """
-        cas.views.pop(CASViews.POINTCLOUD_CAMERA_MODEL)
+        common_analysis_structure.views.pop(
+            CommonAnalysisStructureViews.POINTCLOUD_CAMERA_MODEL
+        )
 
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
 
         with pytest.raises(PointCloudCameraModelMissing):
-            get_2d_corner_points_from_3d_bb(cas, oriented_bounding_box)
+            get_2d_corner_points_from_3d_bb(
+                common_analysis_structure, oriented_bounding_box
+            )
 
-    def test_get_2d_corner_points_from_3d_bb_zero_depth(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_zero_depth(
+        self, common_analysis_structure: CommonAnalysisStructure
+    ):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 0], R=np.eye(3), extent=[0, 0, 0]
         )
 
         assert pytest.raises(
-            ValueError, get_2d_corner_points_from_3d_bb, cas, oriented_bounding_box
+            ValueError,
+            get_2d_corner_points_from_3d_bb,
+            common_analysis_structure,
+            oriented_bounding_box,
         )
 
-    def test_get_2d_bounding_rect_from_3d_bb(self, cas: CAS):
+    def test_get_2d_bounding_rect_from_3d_bb(
+        self, common_analysis_structure: CommonAnalysisStructure
+    ):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
 
-        rect = get_2d_bounding_rect_from_3d_bb(cas, oriented_bounding_box)
+        rect = get_2d_bounding_rect_from_3d_bb(
+            common_analysis_structure, oriented_bounding_box
+        )
 
         assert isinstance(rect, tuple)
         assert len(rect) == 4  # (x, y, w, h)
         assert np.all(rect == (-410, -570, 2100, 2100))
         assert all(isinstance(val, int) for val in rect)
 
-    def test_draw_bounding_box_wireframe(self, cas: CAS):
+    def test_draw_bounding_box_wireframe(
+        self, common_analysis_structure: CommonAnalysisStructure
+    ):
         image = np.ones((300, 300, 3), dtype=np.uint8) * 255
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
 
-        draw_bounding_box_wireframe(cas, image, oriented_bounding_box)
+        draw_bounding_box_wireframe(
+            common_analysis_structure, image, oriented_bounding_box
+        )
 
         non_white_pixels = np.any(image != 255, axis=2)
         assert np.any(non_white_pixels), "No lines were drawn on the image."

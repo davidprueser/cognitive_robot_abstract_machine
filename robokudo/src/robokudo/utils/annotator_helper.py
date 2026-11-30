@@ -22,7 +22,7 @@ import numpy as np
 import open3d
 from typing_extensions import Callable, TYPE_CHECKING
 
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.exceptions import ColorToDepthRatioMissing
 from robokudo.io.camera_model_adapters import Open3DCameraModelAdapter
 from robokudo.types.annotation import PoseAnnotation
@@ -37,27 +37,32 @@ from robokudo.utils.transform import (
 if TYPE_CHECKING:
     import numpy.typing as npt
     from robokudo.annotators.core import BaseAnnotator
-    from robokudo.cas import CAS
+    from robokudo.common_analysis_structure import CommonAnalysisStructure
 
 logger = logging.getLogger(__name__)
 
 
 def transform_pose_from_camera_to_world(
-    cas: CAS, pose: PoseAnnotation
+    common_analysis_structure: CommonAnalysisStructure, pose: PoseAnnotation
 ) -> PoseAnnotation:
     """
     Transform pose from camera to world coordinates.
 
-    Uses transform from CAS to convert pose from camera frame to world frame.
+    Uses transform from common analysis structure to convert pose from camera frame to
+    world frame.
 
-    :param cas: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param pose: Pose in camera coordinates
     :return: Transformed pose in world coordinates
-    :raises AssertionError: If camera-to-world transform not in CAS
+    :raises AssertionError: If camera-to-world transform not in common analysis
+        structure
     """
     pose_mat = get_transform_matrix_from_q(pose.rotation, pose.translation)
 
-    camera_to_world_transform = get_camera_to_world_transform_matrix(cas)
+    camera_to_world_transform = get_camera_to_world_transform_matrix(
+        common_analysis_structure
+    )
 
     pose_in_world_mat = np.matmul(camera_to_world_transform, pose_mat)
 
@@ -72,20 +77,25 @@ def transform_pose_from_camera_to_world(
 
 
 def transform_pose_from_world_to_camera(
-    cas: CAS, pose: PoseAnnotation
+    common_analysis_structure: CommonAnalysisStructure, pose: PoseAnnotation
 ) -> PoseAnnotation:
     """
     Transform pose from world to camera coordinates.
 
-    Uses transform from CAS to convert pose from world frame to camera frame.
+    Uses transform from common analysis structure to convert pose from world frame to
+    camera frame.
 
-    :param cas: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param pose: Pose in world coordinates
     :return: Transformed pose in camera coordinates
-    :raises AssertionError: If camera-to-world transform not in CAS
+    :raises AssertionError: If camera-to-world transform not in common analysis
+        structure
     """
     pose_mat = get_transform_matrix_from_q(pose.rotation, pose.translation)
-    world_to_camera_transform = get_world_to_camera_transform_matrix(cas)
+    world_to_camera_transform = get_world_to_camera_transform_matrix(
+        common_analysis_structure
+    )
 
     pose_in_camera_mat = np.matmul(world_to_camera_transform, pose_mat)
 
@@ -99,20 +109,24 @@ def transform_pose_from_world_to_camera(
 
 
 def transform_cloud_from_camera_to_world(
-    cas: CAS, cloud: open3d.geometry.PointCloud, transform_inplace: bool = False
+    common_analysis_structure: CommonAnalysisStructure,
+    cloud: open3d.geometry.PointCloud,
+    transform_inplace: bool = False,
 ) -> open3d.geometry.PointCloud:
     """
     Transform point cloud from camera to world coordinates.
 
-    Uses transform from CAS to convert point cloud from camera frame to world frame.
+    Uses transform from common analysis structure to convert point cloud from camera
+    frame to world frame.
 
-    :param cas: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param cloud: Point cloud in camera coordinates
     :param transform_inplace: Whether to modify input cloud directly
     :return: Transformed point cloud in world coordinates
-    :raises KeyError: If camera-to-world transform not in CAS
+    :raises KeyError: If camera-to-world transform not in common analysis structure
     """
-    t = get_camera_to_world_transform_matrix(cas)
+    t = get_camera_to_world_transform_matrix(common_analysis_structure)
 
     if transform_inplace:
         return cloud.transform(t)
@@ -120,51 +134,67 @@ def transform_cloud_from_camera_to_world(
 
 
 def transform_cloud_from_world_to_camera(
-    cas: CAS, cloud: open3d.geometry.PointCloud, transform_inplace: bool = False
+    common_analysis_structure: CommonAnalysisStructure,
+    cloud: open3d.geometry.PointCloud,
+    transform_inplace: bool = False,
 ) -> open3d.geometry.PointCloud:
     """
     Transform point cloud from world to camera coordinates.
 
-    Uses transform from CAS to convert point cloud from world frame to camera frame.
+    Uses transform from common analysis structure to convert point cloud from world
+    frame to camera frame.
 
-    :param cas: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :param cloud: Point cloud in world coordinates
     :param transform_inplace: This bool will control if the given 'cloud' is deepcopied
         before the transformation is done. Set this value to True, if it is OK that the
         given cloud variable is changed. Set this to value to False (default), if a
         deepcopy should performed beforehand.
     :return: Transformed point cloud in camera coordinates
-    :raises KeyError: If camera-to-world transform not in CAS
+    :raises KeyError: If camera-to-world transform not in common analysis structure
     """
-    t = get_world_to_camera_transform_matrix(cas)
+    t = get_world_to_camera_transform_matrix(common_analysis_structure)
 
     if transform_inplace:
         return cloud.transform(t)
     return deepcopy(cloud).transform(t)
 
 
-def get_camera_to_world_transform_matrix(cas: CAS) -> npt.NDArray:
+def get_camera_to_world_transform_matrix(
+    common_analysis_structure: CommonAnalysisStructure,
+) -> npt.NDArray:
     """
-    Get camera-to-world transform matrix from CAS.
+    Get camera-to-world transform matrix from common analysis structure.
 
-    :param cas: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :return: 4x4 camera-to-world transform matrix
-    :raises CameraObservationMissing: If the CAS has no camera observation.
+    :raises CameraObservationMissing: If the common analysis structure has no camera
+        observation.
     :raises CameraPoseMissing: If the observation has no sampled pose.
     """
-    return cas.require_camera_observation().world_T_camera_or_raise().to_np()
+    return (
+        common_analysis_structure.require_camera_observation()
+        .world_T_camera_or_raise()
+        .to_np()
+    )
 
 
-def get_world_to_camera_transform_matrix(cas: CAS) -> npt.NDArray:
+def get_world_to_camera_transform_matrix(
+    common_analysis_structure: CommonAnalysisStructure,
+) -> npt.NDArray:
     """
-    Get world-to-camera transform matrix from CAS.
+    Get world-to-camera transform matrix from common analysis structure.
 
-    :param cas: CAS containing camera-to-world transform
+    :param common_analysis_structure: Common analysis structure containing camera-to-
+        world transform
     :return: 4x4 world-to-camera transform matrix
-    :raises CameraObservationMissing: If the CAS has no camera observation.
+    :raises CameraObservationMissing: If the common analysis structure has no camera
+        observation.
     :raises CameraPoseMissing: If the observation has no sampled pose.
     """
-    return cas.require_camera_observation().camera_T_world.to_np()
+    return common_analysis_structure.require_camera_observation().camera_T_world.to_np()
 
 
 def draw_bounding_boxes_from_object_hypotheses(
@@ -213,9 +243,9 @@ def scale_camera_intrinsics(annotator: BaseAnnotator) -> None:
     :param annotator: Annotator whose ``camera_intrinsics`` attribute is replaced by the
         scaled intrinsics.
     """
-    cas = annotator.get_cas()
-    color_to_depth_ratio = cas.color_to_depth_ratio
-    camera_model = cas.require_camera_observation().effective_camera_model.scaled(
+    common_analysis_structure = annotator.get_common_analysis_structure()
+    color_to_depth_ratio = common_analysis_structure.color_to_depth_ratio
+    camera_model = common_analysis_structure.require_camera_observation().effective_camera_model.scaled(
         scale_x=color_to_depth_ratio.horizontal,
         scale_y=color_to_depth_ratio.vertical,
     )
@@ -226,26 +256,22 @@ def scale_camera_intrinsics(annotator: BaseAnnotator) -> None:
 
 def get_color_image(annotator: BaseAnnotator) -> npt.NDArray:
     """
-    Load and potentially resize the color image from the CAS.
-
-    This is useful, as the resolution of the RGB image might differ from the resolution
-    of the depth image. This function resizes the color image to the resolution of the
-    depth image.
-
-    This is important later on when we want to create a point cloud from the depth image
-    and the color image and crop the point cloud to the bounding box of the object
-    hypothesis, which is defined in the color image coordinate system.
+    Load the color image from the common analysis structure, resized to the resolution
+    of the depth image, so that a point cloud built from both can be cropped to a
+    bounding box given in color image coordinates.
 
     :param annotator: Annotator to get image from
     :return: The resized color image.
     """
-    img = annotator.get_cas().get_copy(view_name=CASViews.COLOR_IMAGE)
+    img = annotator.get_common_analysis_structure().get_copy(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+    )
     resized_color = None
 
     if annotator.descriptor.parameters.global_with_depth:
         try:
             resized_color = get_scaled_color_image_for_depth_image(
-                annotator.get_cas(), img
+                annotator.get_common_analysis_structure(), img
             )
         except ColorToDepthRatioMissing as e:  # pylint: disable=invalid-name
             logger.error(
@@ -274,7 +300,9 @@ def resize_mask(annotator: BaseAnnotator, mask: npt.NDArray) -> npt.NDArray:
         # nothing to do
         return mask
 
-    color_to_depth_ratio = annotator.get_cas().color_to_depth_ratio
+    color_to_depth_ratio = (
+        annotator.get_common_analysis_structure().color_to_depth_ratio
+    )
 
     if color_to_depth_ratio is None:
         raise ColorToDepthRatioMissing(operation="resize mask")

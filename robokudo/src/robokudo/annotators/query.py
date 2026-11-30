@@ -1,21 +1,6 @@
 """
-Query handling annotator for RoboKudo.
-
-This module provides an annotator that handles queries from external ROS nodes.
-It supports:
-
-* Spawning an action server for query handling
-* Type-agnostic query processing
-* Asynchronous query response
-* Integration with ROS action system
-* CAS annotation with query data
-
-The module is used for:
-
-* External system integration
-* Query-based perception
-* Interactive perception tasks
-* Asynchronous data exchange
+An annotator answering the queries of external ROS nodes asynchronously through a
+type-agnostic action server, and putting each query into the common analysis structure.
 """
 
 import logging
@@ -36,7 +21,7 @@ from typing_extensions import Any
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.exceptions import QueryServerNotStarted
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.defs import LOGGING_IDENTIFIER_QUERY
 from robokudo.identifier import BBIdentifier
 from robokudo.types.annotation import (
@@ -82,12 +67,10 @@ logger = logging.getLogger(__name__)
 
 class QueryAnnotator(BaseAnnotator):
     """
-    Handle external queries through ROS action server.
-
-    This Annotator spawns an Action Server that listens for Queries from external ROS
-    nodes. It will then annotate the CAS and put the Query into CASViews.QUERY. The
-    Annotator and the Actionserver are type-agnostic, which means that you are not bound
-    to a specific type of query. You can pass these from your AE to this QueryAnnotator.
+    Spawns a type-agnostic action server for the queries of external ROS nodes and puts
+    each query into the common analysis structure under
+    :attr:`.CommonAnalysisStructureViews.QUERY`, so an analysis engine is not bound to
+    one query type.
     """
 
     def __init__(self, name: str = "QueryAnnotator") -> None:
@@ -131,10 +114,10 @@ class QueryAnnotator(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Process new queries and update CAS.
+        Process new queries and update common analysis structure.
 
-        Checks for new queries from action server and updates CAS if found. Provides
-        feedback about query status.
+        Checks for new queries from action server and updates common analysis structure
+        if found. Provides feedback about query status.
 
         :return: SUCCESS if query processed, RUNNING if waiting
         """
@@ -147,7 +130,9 @@ class QueryAnnotator(BaseAnnotator):
 
         if query:
             self.feedback_message = f"Query: {query}"
-            self.get_cas().set(view_name=CASViews.QUERY, value=query)
+            self.get_common_analysis_structure().set(
+                view_name=CommonAnalysisStructureViews.QUERY, value=query
+            )
             self.action_server.start_processing()
             # self.publish_feedback()
 
@@ -353,14 +338,9 @@ class GenerateQueryResult(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Generate query result from current CAS annotations.
-
-        For each ObjectHypothesis in CAS:
-        * Creates ObjectDesignator
-        * Adds color information if available
-        * Adds classification if available
-        * Adds pose information if available
-        * Packages into query result
+        Answer the query with an ObjectDesignator for each ObjectHypothesis of the
+        common analysis structure, with its color, classification and pose where
+        available.
 
         :return: SUCCESS after generating result
         """
@@ -369,17 +349,22 @@ class GenerateQueryResult(BaseAnnotator):
             logger.warning("Acknowledge preempt")
             return Status.FAILURE
 
-        cas = self.get_cas()
-        annotations = cas.annotations
+        common_analysis_structure = self.get_common_analysis_structure()
+        annotations = common_analysis_structure.annotations
         object_hypotheses_count = 0
         skipped_object_hypotheses_count = 0
         query_result = []
         result = Query.Result()
         requested_object = None
-        if self.descriptor.parameters.filter_by_query and cas.contains(
-            view_name=CASViews.QUERY
+        if (
+            self.descriptor.parameters.filter_by_query
+            and common_analysis_structure.contains(
+                view_name=CommonAnalysisStructureViews.QUERY
+            )
         ):
-            query = cas.get(view_name=CASViews.QUERY)
+            query = common_analysis_structure.get(
+                view_name=CommonAnalysisStructureViews.QUERY
+            )
             requested_object = query.obj
 
         for annotation in annotations:
@@ -409,7 +394,7 @@ class GenerateQueryResult(BaseAnnotator):
 
                 converter.convert(
                     annotation=oh_annotation,
-                    cas=cas,
+                    common_analysis_structure=common_analysis_structure,
                     object_designator=object_designator,
                 )
                 logger.info(

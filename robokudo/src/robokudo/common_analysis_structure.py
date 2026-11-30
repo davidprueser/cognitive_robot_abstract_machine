@@ -1,17 +1,7 @@
 """
-Common Analysis Structure (CAS) for RoboKudo.
-
-This module provides the core data structure used throughout RoboKudo for storing
-and managing data during pipeline execution. The CAS (Common Analysis Structure)
-holds sensor data, annotations, and other information that is shared between
-annotators.
-
-The module provides:
-
-* Standard view definitions for common data types
-* Methods for storing and retrieving data
-* Support for annotations and filtering
-* Timestamp management
+The common analysis structure, which holds the sensor data, annotations and other
+information the annotators of a RoboKudo pipeline share, and the standard view names for
+common data types.
 """
 
 # %% Imports
@@ -44,13 +34,13 @@ if TYPE_CHECKING:
 
 
 # %% View definitions
-class CASViews(StrEnum):
+class CommonAnalysisStructureViews(StrEnum):
     """
     Standard view definitions for the Common Analysis Structure.
 
-    This class defines the standard keys used to store and access different types
-    of data in the CAS. These keys ensure consistent access to common data types
-    like images, point clouds, and camera observations.
+    This class defines the standard keys used to store and access different types of
+    data in the common analysis structure. These keys ensure consistent access to common
+    data types like images, point clouds, and camera observations.
     """
 
     COLOR_IMAGE = "color_image"
@@ -89,9 +79,9 @@ class CASViews(StrEnum):
     Query information
     """
 
-    CAS_ID = "cas_id"
+    COMMON_ANALYSIS_STRUCTURE_ID = "common_analysis_structure_id"
     """
-    Monotonic ID of the CAS instance within a single pipeline run.
+    Monotonic ID of the common analysis structure instance within a single pipeline run.
     type: Int
     """
 
@@ -108,32 +98,25 @@ class CASViews(StrEnum):
 
     GROUND_TRUTH_WORLD_REFERENCE = "ground_truth_world_ref"
     """
-    Read-only reference to the SemDT ground-truth world used for this CAS frame.
-
-    This view is intended for in-process consumers only and should be written
-    by producers via `CAS.set_ref(...)` to avoid deep-copying the world object.
-    Consumers must treat this object as strictly read-only.
+    Read-only reference to the SemDT ground-truth world of this frame, for in-process
+    consumers only, written with :meth:`CommonAnalysisStructure.set_ref` so the world is
+    not deep-copied.
     """
 
 
 # %% Common analysis structure
 @dataclass(kw_only=True)
-class CAS:
+class CommonAnalysisStructure:
     """
-    The main data representation in RoboKudo.
-
-    This class provides the central data structure used by annotators to store and
-    retrieve information. Each pipeline has its own CAS instance that maintains
-    views (singular data like sensor readings) and annotations (multiple descriptors
-    of the same data).
-
-    Views can be extended during runtime as they are supposed to be flexibly extended by different Annotators.
-    However, some views are prevalent in most pipelines and can be accessed directly via @property.
+    The main data representation in RoboKudo, one per pipeline, holding views (singular
+    data such as sensor readings, extensible at runtime, the common ones also as
+    properties) and annotations (multiple descriptors of the same data).
     """
 
     timestamp: float = field(default_factory=time.time_ns)
     """
-    Unix timestamp when this CAS was created. In Nanoseconds since Epoch.
+    Unix timestamp when this common analysis structure was created. In Nanoseconds since
+    Epoch.
     """
 
     timestamp_readable: str = field(init=False)
@@ -143,7 +126,8 @@ class CAS:
 
     views: dict[str, Any] = field(default_factory=dict)
     """
-    Dictionary storing view data, each view stores data that is typically singular for a single CAS.
+    Dictionary storing view data, each view stores data that is typically singular for a
+    single common analysis structure.
 
     Example: Sensor data, a camera observation, and a point cloud.
     """
@@ -162,19 +146,31 @@ class CAS:
 
     @property
     def color_image(self) -> np.ndarray | None:
-        return self.views.get(CASViews.COLOR_IMAGE)
+        """
+        The color image of this frame, or None while no camera has put one in.
+        """
+        return self.views.get(CommonAnalysisStructureViews.COLOR_IMAGE)
 
     @color_image.setter
     def color_image(self, value: np.ndarray) -> None:
-        self.views[CASViews.COLOR_IMAGE] = value
+        """
+        Put the color image of this frame into its views.
+        """
+        self.views[CommonAnalysisStructureViews.COLOR_IMAGE] = value
 
     @property
     def depth_image(self) -> np.ndarray | None:
-        return self.views.get(CASViews.DEPTH_IMAGE)
+        """
+        The depth image of this frame, or None while no camera has put one in.
+        """
+        return self.views.get(CommonAnalysisStructureViews.DEPTH_IMAGE)
 
     @depth_image.setter
     def depth_image(self, value: np.ndarray) -> None:
-        self.views[CASViews.DEPTH_IMAGE] = value
+        """
+        Put the depth image of this frame into its views.
+        """
+        self.views[CommonAnalysisStructureViews.DEPTH_IMAGE] = value
 
     @property
     def color_to_depth_ratio(self) -> ColorToDepthRatio:
@@ -183,28 +179,31 @@ class CAS:
 
         :raises ColorToDepthRatioMissing: If scaling is absent or unset.
         """
-        ratio = self.views.get(CASViews.COLOR_TO_DEPTH_RATIO)
+        ratio = self.views.get(CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO)
         if ratio is None:
             raise ColorToDepthRatioMissing()
         return ratio
 
     @color_to_depth_ratio.setter
     def color_to_depth_ratio(self, value: ColorToDepthRatio | None) -> None:
-        self.views[CASViews.COLOR_TO_DEPTH_RATIO] = value
+        """
+        Put the color-to-depth scaling of this frame into its views.
+        """
+        self.views[CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO] = value
 
     @property
     def camera_observation(self) -> CameraObservation | None:
         """
         Return the semantic camera metadata for the current frame.
         """
-        return self.views.get(CASViews.CAMERA_OBSERVATION)
+        return self.views.get(CommonAnalysisStructureViews.CAMERA_OBSERVATION)
 
     @camera_observation.setter
     def camera_observation(self, value: CameraObservation) -> None:
         """
         Store camera metadata by reference to preserve semantic identity.
         """
-        self.views[CASViews.CAMERA_OBSERVATION] = value
+        self.views[CommonAnalysisStructureViews.CAMERA_OBSERVATION] = value
 
     def require_camera_observation(self) -> CameraObservation:
         """
@@ -225,7 +224,9 @@ class CAS:
 
         :raises PointCloudCameraModelMissing: If point cloud calibration is absent.
         """
-        camera_model = self.views.get(CASViews.POINTCLOUD_CAMERA_MODEL)
+        camera_model = self.views.get(
+            CommonAnalysisStructureViews.POINTCLOUD_CAMERA_MODEL
+        )
         if camera_model is None:
             raise PointCloudCameraModelMissing()
         return camera_model
@@ -235,39 +236,63 @@ class CAS:
         """
         Store the calibration used to generate the current point cloud.
         """
-        self.views[CASViews.POINTCLOUD_CAMERA_MODEL] = value
+        self.views[CommonAnalysisStructureViews.POINTCLOUD_CAMERA_MODEL] = value
 
     @property
     def cloud(self) -> open3d.geometry.PointCloud | None:
-        return self.views.get(CASViews.CLOUD)
+        """
+        The point cloud of this frame, or None while none has been put in.
+        """
+        return self.views.get(CommonAnalysisStructureViews.CLOUD)
 
     @cloud.setter
     def cloud(self, value: open3d.geometry.PointCloud) -> None:
-        self.views[CASViews.CLOUD] = value
+        """
+        Put the point cloud of this frame into its views.
+        """
+        self.views[CommonAnalysisStructureViews.CLOUD] = value
 
     @property
     def query(self) -> Any | None:
-        return self.views.get(CASViews.QUERY)
+        """
+        The query this frame is analyzed for, or None without one.
+        """
+        return self.views.get(CommonAnalysisStructureViews.QUERY)
 
     @query.setter
     def query(self, value: Any) -> None:
-        self.views[CASViews.QUERY] = value
+        """
+        Put the query this frame is analyzed for into its views.
+        """
+        self.views[CommonAnalysisStructureViews.QUERY] = value
 
     @property
-    def cas_id(self) -> int | None:
-        return self.views.get(CASViews.CAS_ID)
+    def common_analysis_structure_id(self) -> int | None:
+        """
+        The number of this common analysis structure within its pipeline, or None before it is numbered.
+        """
+        return self.views.get(CommonAnalysisStructureViews.COMMON_ANALYSIS_STRUCTURE_ID)
 
-    @cas_id.setter
-    def cas_id(self, value: int) -> None:
-        self.views[CASViews.CAS_ID] = value
+    @common_analysis_structure_id.setter
+    def common_analysis_structure_id(self, value: int) -> None:
+        """
+        Put the number of this common analysis structure within its pipeline into its views.
+        """
+        self.views[CommonAnalysisStructureViews.COMMON_ANALYSIS_STRUCTURE_ID] = value
 
     @property
     def ground_truth_world_ref(self) -> World | None:
-        return self.views.get(CASViews.GROUND_TRUTH_WORLD_REFERENCE)
+        """
+        The ground-truth world of this frame, see :attr:`CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE`, or None without one.
+        """
+        return self.views.get(CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE)
 
     @ground_truth_world_ref.setter
     def ground_truth_world_ref(self, value: World) -> None:
-        self.views[CASViews.GROUND_TRUTH_WORLD_REFERENCE] = value
+        """
+        Put the ground-truth world of this frame into its views by reference.
+        """
+        self.views[CommonAnalysisStructureViews.GROUND_TRUTH_WORLD_REFERENCE] = value
 
     def get(self, *, view_name: str) -> Any:
         """
@@ -300,20 +325,25 @@ class CAS:
 
     def set(self, *, view_name: str, value: Any) -> None:
         """
-        Put data in the CAS index by a given view name. This method will make a deepcopy of value.
+        Put data in the common analysis structure index by a given view name. This
+        method will make a deepcopy of value.
 
-        :param view_name: The name of the view which should be selected from constants in the CASView class.
-        :param value: The value that will be placed in the CAS under view_name by making a deepcopy of it.
+        :param view_name: The name of the view which should be selected from constants
+            in the CommonAnalysisStructureViews class.
+        :param value: The value that will be placed in the common analysis structure
+            under view_name by making a deepcopy of it.
         """
         self.views[view_name] = copy.deepcopy(value)
 
     def set_ref(self, *, view_name: str, value: Any) -> None:
         """
-        Put data in the CAS index by a given view name. In contrast to set(), this will not make a copy but just
-        does an assignment.
+        Put data in the common analysis structure index by a given view name. In
+        contrast to set(), this will not make a copy but just does an assignment.
 
-        :param view_name: The name of the view which should be selected from constants in the CASView class.
-        :param value: The value that will be placed in the CAS under view_name by making assigning it.
+        :param view_name: The name of the view which should be selected from constants
+            in the CommonAnalysisStructureViews class.
+        :param value: The value that will be placed in the common analysis structure
+            under view_name by making assigning it.
         """
         self.views[view_name] = value
 
@@ -337,9 +367,9 @@ class CAS:
         Filter annotations to include only those of a specific type.
 
         :param type_to_include: Type to filter for
-        :return: A filtered list of annotations in CAS
+        :return: A filtered list of annotations in common analysis structure
         """
-        return CAS.filter_by_type(
+        return CommonAnalysisStructure.filter_by_type(
             type_to_include=type_to_include, input_list=self.annotations
         )
 

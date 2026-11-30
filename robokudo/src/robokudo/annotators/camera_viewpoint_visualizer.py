@@ -11,21 +11,17 @@ from py_trees.common import Status
 
 import robokudo.utils.annotator_helper
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 
 logger = logging.getLogger(__name__)
 
 
 class CameraViewpointVisualizer(BaseAnnotator):
     """
-    Annotator for visualizing camera viewpoints and reference frames.
+    Annotator showing the reference frame of the viewpoint, such as /map, together with
+    the point cloud in one 3D visualization.
 
-    This annotator displays the reference frame set in the viewpoint (e.g., /map frame)
-    along with the point cloud data. It creates a 3D visualization showing the
-    coordinate frame and the point cloud in the same space.
-
-    The annotator will fail if the required viewpoint transform cannot be found in the
-    CAS.
+    It fails if the common analysis structure holds no viewpoint transform.
     """
 
     def __init__(self, name: str = "CameraViewpointVisualizer") -> None:
@@ -52,7 +48,7 @@ class CameraViewpointVisualizer(BaseAnnotator):
         try:
             world_to_camera_transform = (
                 robokudo.utils.annotator_helper.get_world_to_camera_transform_matrix(
-                    self.get_cas()
+                    self.get_common_analysis_structure()
                 )
             )
         except KeyError as err:
@@ -61,7 +57,9 @@ class CameraViewpointVisualizer(BaseAnnotator):
             )
             return Status.FAILURE
 
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
         world_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.2)
         world_frame.transform(world_to_camera_transform)
 

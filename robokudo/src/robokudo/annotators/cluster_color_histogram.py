@@ -35,7 +35,7 @@ from matplotlib import pyplot as plt
 from typing_extensions import List, Tuple, TYPE_CHECKING
 
 from robokudo.annotators.cluster_color import Color
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.types.cv import Rect
 
 if TYPE_CHECKING:
@@ -91,20 +91,21 @@ class ClusterColorHistogramAnnotator(BaseAnnotator):
         logger.debug("%s.__init__()" % self.__class__.__name__)
 
     def update(self) -> Status:
-        """Process object hypotheses and calculate color histograms.
-
-        The method:
-
-        * Loads point cloud and color image from CAS
-        * Creates color histogram annotations
-        * Updates visualization if enabled
+        """
+        Annotate every object hypothesis with a color histogram, from the point cloud
+        and the color image of the common analysis structure, and update the
+        visualization if enabled.
 
         :return: SUCCESS after processing
         """
         start_timer = default_timer()
 
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
-        color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
+        color = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.COLOR_IMAGE
+        )
 
         visualization_img = self.create_color_histogram_annotations(color=color)
 
@@ -143,8 +144,10 @@ class ClusterColorHistogramAnnotator(BaseAnnotator):
         # Iterate over everything that is a Object hypothesis and calculate the colors
         cluster_index = 0
 
-        object_hypotheses = self.get_cas().filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
+        object_hypotheses = (
+            self.get_common_analysis_structure().filter_annotations_by_type(
+                type_to_include=ObjectHypothesis
+            )
         )
 
         if self.descriptor.parameters.generate_plot_output:

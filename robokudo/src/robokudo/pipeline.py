@@ -1,6 +1,6 @@
 """
-The RoboKudo :class:`Pipeline`, a py_trees sequence of annotators that owns a Common
-Analysis Structure (CAS) for each iteration and the world its annotators perceive into,
+The RoboKudo :class:`Pipeline`, a py_trees sequence of annotators that owns a common
+analysis structure for each iteration and the world its annotators perceive into,
 visualizes the outputs of its annotators and can be nested.
 """
 
@@ -20,7 +20,7 @@ from typing_extensions import Any
 
 import robokudo.annotators.core
 import robokudo.annotators.outputs
-import robokudo.cas as cas
+import robokudo.common_analysis_structure as common_analysis_structure
 import robokudo.utils.tree
 from krrood.patterns.called_positionally import called_positionally
 
@@ -32,11 +32,11 @@ logger = logging.getLogger(__name__)
 
 class Pipeline(Sequence):
     """
-    A RoboKudo pipeline composed of annotators with its own CAS.
+    A RoboKudo pipeline composed of annotators with its own common analysis structure.
 
-    A Pipeline is a specialized sequence behavior that manages a Common Analysis
-    Structure (CAS) for its annotators. It provides visualization capabilities and
-    helper methods for accessing annotators and CAS data.
+    A Pipeline is a specialized sequence behavior that manages a common analysis
+    structure for its annotators. It provides visualization capabilities and helper
+    methods for accessing annotators and common analysis structure data.
     """
 
     def __init__(
@@ -57,30 +57,46 @@ class Pipeline(Sequence):
         The world of this pipeline, used unless it is nested in another pipeline; an
         empty world of its own until another is set through :attr:`world`.
         """
-        self.cas: cas.CAS | None = None
+        self.common_analysis_structure: (
+            common_analysis_structure.CommonAnalysisStructure | None
+        ) = None
         """
         The Common Analysis Structure for this pipeline.
         """
-        self._cas_counter: int = 0
+        self._common_analysis_structure_counter: int = 0
         """
-        Monotonic CAS counter that is local to this pipeline instance.
+        Monotonic common analysis structure counter that is local to this pipeline
+        instance.
         """
         self.processing_start_time: float = timeit.default_timer()
         """
         Reading of :func:`timeit.default_timer`, in seconds, when processing of the
-        current CAS started; the processing duration that is logged is measured from it.
+        current common analysis structure started; the processing duration that is
+        logged is measured from it.
         """
-        self.create_new_cas()
+        self.create_new_common_analysis_structure()
 
-    def create_new_cas(self, *, acquired_cas: cas.CAS | None = None) -> None:
+    def create_new_common_analysis_structure(
+        self,
+        *,
+        acquired_common_analysis_structure: common_analysis_structure.CommonAnalysisStructure
+        | None = None,
+    ) -> None:
         """
-        Begin a processing cycle with a fresh or successfully acquired CAS.
+        Begin a processing cycle with a fresh or successfully acquired common analysis
+        structure.
 
         Also restarts the measurement of the processing duration.
         """
-        self._cas_counter += 1
-        self.cas = acquired_cas if acquired_cas is not None else cas.CAS()
-        self.cas.cas_id = self._cas_counter
+        self._common_analysis_structure_counter += 1
+        self.common_analysis_structure = (
+            acquired_common_analysis_structure
+            if acquired_common_analysis_structure is not None
+            else common_analysis_structure.CommonAnalysisStructure()
+        )
+        self.common_analysis_structure.common_analysis_structure_id = (
+            self._common_analysis_structure_counter
+        )
         self.processing_start_time = timeit.default_timer()
 
     def setup(self, **kwargs: Any) -> bool:
@@ -121,13 +137,15 @@ class Pipeline(Sequence):
     def world(self, world: World) -> None:
         self._world = world
 
-    def get_cas(self) -> cas.CAS:
+    def get_common_analysis_structure(
+        self,
+    ) -> common_analysis_structure.CommonAnalysisStructure:
         """
         Get the pipeline's Common Analysis Structure.
 
-        :return: The pipeline's CAS
+        :return: The pipeline's common analysis structure
         """
-        return self.cas
+        return self.common_analysis_structure
 
     def get_annotators(self) -> list[robokudo.annotators.core.BaseAnnotator]:
         """

@@ -4,11 +4,12 @@ Core annotator classes for RoboKudo.
 This module provides base classes for implementing annotators in RoboKudo.
 
 :Classes:
-    * BaseAnnotator - Core functionality for CAS access, tree structure, and GUI result handling
+    * BaseAnnotator - Core functionality for common analysis structure access, tree
+      structure, and GUI result handling
     * ThreadedAnnotator - Extends BaseAnnotator for long-running operations that should not block the main thread
 
 :Features:
-    * Common Analysis Structure (CAS) access
+    * Common analysis structure access
     * Tree structure navigation
     * GUI result handling
     * Thread-safe operation
@@ -41,16 +42,20 @@ from robokudo.annotators.outputs import (
 )
 from robokudo.annotator_parameters import AnnotatorPredefinedParameters
 from robokudo.annotators.exceptions import InvalidAnalysisData, EmptyAnalysisScope
-from robokudo.cas import CAS, CASViews
+from robokudo.common_analysis_structure import (
+    CommonAnalysisStructure,
+    CommonAnalysisStructureViews,
+)
 from robokudo.types.core import Annotation
 from robokudo.utils.tree import find_parent_of_type
 from krrood.patterns.called_positionally import called_positionally
 
 """
-This module contains superclasses for annotators.  the two main superclasses are Base- and ThreadedAnnotator.
-The first superclass provides convenience methods to access the CAS, 
-the tree structure as well as GUI result related functionality.
-The threaded annotator provides functionality to call long-running annotators without blocking the main thread.
+This module contains superclasses for annotators.  the two main superclasses are Base-
+and ThreadedAnnotator. The first superclass provides convenience methods to access the
+common analysis structure, the tree structure as well as GUI result related
+functionality. The threaded annotator provides functionality to call long-running
+annotators without blocking the main thread.
 """
 
 logger = logging.getLogger(__name__)
@@ -58,16 +63,11 @@ logger = logging.getLogger(__name__)
 
 class BaseAnnotator(Behaviour):
     """
-    Base class for all RoboKudo annotators.
+    Base class for all RoboKudo annotators, with access to the common analysis
+    structure, the behaviour tree and the GUI results.
 
-    This class provides core functionality for CAS access, tree structure navigation,
-    and GUI result handling. It serves as the foundation for implementing annotators in
-    the RoboKudo framework.
-
-    Annotators may obtain RoboKudo's shared ROS node at any point in their lifecycle,
-    including while its executor is spinning, and may create and use ROS entities on it.
-    The application owns that node; annotators must not destroy it or shut down its
-    context.
+    An annotator may use RoboKudo's shared ROS node at any time, even while its executor
+    spins, but must not destroy it or shut down its context.
     """
 
     class Descriptor:
@@ -224,13 +224,13 @@ class BaseAnnotator(Behaviour):
             % (self.__class__.__name__, event, x, y)
         )
 
-    def get_cas(self) -> CAS:
+    def get_common_analysis_structure(self) -> CommonAnalysisStructure:
         """
-        Get the CAS from the parent RoboKudo pipeline.
+        Get the common analysis structure from the parent RoboKudo pipeline.
 
-        :return: The Common Analysis Structure (CAS) instance or None if not found
+        :return: The common analysis structure instance or None if not found
         """
-        return self.get_parent_pipeline().cas
+        return self.get_parent_pipeline().common_analysis_structure
 
     @property
     def world(self) -> World:
@@ -310,18 +310,14 @@ class BaseAnnotator(Behaviour):
         self, *, analysis_scope: list[str | type]
     ) -> dict[str | type, Any]:
         """
-        Look up data to analyze based on a list of Types or String constants.
-
-        Retrieves data from the CAS based on specified types or CASView constants.
-        Can be used to analyze data at different levels (Scene, ObjectHypothesis, etc.)
-        based on the current perception task context.
+        Look up each entry of `analysis_scope`, a view of
+        :class:`.CommonAnalysisStructureViews` or an annotation type, in the common
+        analysis structure.
 
         Example::
 
-            get_data_from_analysis_scope([CASViews.COLOR_IMAGE])
-            =>
-            {
-                CASViews.COLOR_IMAGE : numpy.array([.. image data...])
+            get_data_from_analysis_scope([CommonAnalysisStructureViews.COLOR_IMAGE]) =>
+            { CommonAnalysisStructureViews.COLOR_IMAGE : numpy.array([.. image data...])
             }
 
             get_data_from_analysis_scope([robokudo.types.scene.ObjectHypothesis])
@@ -330,25 +326,30 @@ class BaseAnnotator(Behaviour):
                 robokudo.types.scene.ObjectHypothesis : [ObjectHypothesis1, ... ObjectHypothesisN]
             }
 
-        :param analysis_scope: List of data types to target (CASView attributes or Annotation subclasses)
+        :param analysis_scope: List of data types to target
+            (CommonAnalysisStructureViews attributes or Annotation subclasses)
         :return: Dict mapping requested types to corresponding data
         :raises ValueError: If result would be empty
         """
         result: dict[str | type, Any] = {}
 
         for content in analysis_scope:
-            # CASViews are string values
+            # CommonAnalysisStructureViews are string values
             if isinstance(content, str):
-                if content not in CASViews:
+                if content not in CommonAnalysisStructureViews:
                     logger.warning(
-                        "You have passed a string that is not defining a valid CASView from robokudo.cas.CASViews"
+                        "You have passed a string that is not defining a valid view from robokudo.common_analysis_structure.CommonAnalysisStructureViews"
                     )
-                result[content] = self.get_cas().get(view_name=content)
+                result[content] = self.get_common_analysis_structure().get(
+                    view_name=content
+                )
             elif issubclass(content, Annotation):
                 # We assume that typically only few annotations are requested here
                 # Otherwise we should iterate over all annotations and filter once to save resources
-                result[content] = self.get_cas().filter_annotations_by_type(
-                    type_to_include=content
+                result[content] = (
+                    self.get_common_analysis_structure().filter_annotations_by_type(
+                        type_to_include=content
+                    )
                 )
             else:
                 logger.error(f"Couldn't lookup data {content} - Unsupported type")
@@ -440,11 +441,12 @@ class BaseAnnotator(Behaviour):
             # Create a joint state message to have a common data structure for all values
             msg = JointState()
             timestamp_nanoseconds = (
-                self.get_cas().require_camera_observation().timestamp_nanoseconds
+                self.get_common_analysis_structure()
+                .require_camera_observation()
+                .timestamp_nanoseconds
             )
             msg.header.stamp = Time(nanoseconds=timestamp_nanoseconds).to_msg()
 
-            # msg.header.stamp = rospy.Time(self.get_cas().timestamp) # This might be the current time!
             for key, value in self.published_variables.items():
                 msg.name.append(key)
                 msg.position.append(value)

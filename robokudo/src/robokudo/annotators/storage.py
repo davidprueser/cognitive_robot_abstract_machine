@@ -1,21 +1,6 @@
 """
-Storage writer annotator for RoboKudo.
-
-This module provides an annotator for storing sensor data in MongoDB.
-It supports:
-
-* MongoDB integration
-* CAS data persistence
-* View data storage
-* Database management
-* Configurable database settings
-
-The module is used for:
-
-* Data recording
-* Offline processing
-* Dataset creation
-* Experiment logging
+An annotator storing the common analysis structure and its views in a configurable
+MongoDB database.
 """
 
 from __future__ import annotations
@@ -109,19 +94,26 @@ class StorageWriter(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        Store current CAS data in MongoDB.
+        Store current common analysis structure data in MongoDB.
 
-        Creates a deep copy of the CAS, flattens it into a dictionary,
-        and stores both views and CAS data in the database.
+        Creates a deep copy of the common analysis structure, flattens it into a
+        dictionary, and stores both views and common analysis structure data in the
+        database.
 
         :return: SUCCESS if storage successful, FAILURE otherwise
         """
         start_timer = default_timer()
 
-        persist_cas = copy.deepcopy(self.get_cas())
+        persist_common_analysis_structure = copy.deepcopy(
+            self.get_common_analysis_structure()
+        )
 
-        flat_cas = self.storage.generate_dict_from_real_cas(cas=persist_cas)
-        flat_cas["view_ids"] = {}
+        flat_common_analysis_structure = (
+            self.storage.generate_dict_from_real_common_analysis_structure(
+                common_analysis_structure=persist_common_analysis_structure
+            )
+        )
+        flat_common_analysis_structure["view_ids"] = {}
 
         snapshot = WorldModelSnapshot(
             modifications=list(
@@ -133,14 +125,18 @@ class StorageWriter(BaseAnnotator):
 
         payload = snapshot.to_json()
         json_str = json.dumps(payload)
-        flat_cas[StorageDocumentField.WORLD] = json_str
+        flat_common_analysis_structure[StorageDocumentField.WORLD] = json_str
 
         # step 1: persist each view
-        self.storage.store_views_in_mongo(cas_dict=flat_cas)
+        self.storage.store_views_in_mongo(
+            common_analysis_structure_dict=flat_common_analysis_structure
+        )
 
-        # step 2: persist cas and pointers to each view
-        del flat_cas["views"]
-        result = self.storage.store_cas_dict(cas_dict=flat_cas)
+        # step 2: persist common analysis structure and pointers to each view
+        del flat_common_analysis_structure["views"]
+        result = self.storage.store_common_analysis_structure_dict(
+            common_analysis_structure_dict=flat_common_analysis_structure
+        )
         if not result.acknowledged:
             logger.error(
                 "MongoDB error when trying to store the common analysis structure"

@@ -1,10 +1,13 @@
 """
-Codec registry and serializers for CAS view persistence.
+Codec registry and serializers for common analysis structure view persistence.
 """
 
 from __future__ import annotations
 
-from robokudo.io.exceptions import CASViewCodecMissing, UnknownViewSerializer
+from robokudo.io.exceptions import (
+    CommonAnalysisStructureViewCodecMissing,
+    UnknownViewSerializer,
+)
 
 import array
 import base64
@@ -20,7 +23,10 @@ from krrood.patterns.classproperty import classproperty
 import numpy as np
 from typing_extensions import Any, Iterable
 from robokudo.exceptions import InvalidCameraObservation
-from robokudo.io.cas_annotation_codecs import krrood_to_json, krrood_from_json
+from robokudo.io.common_analysis_structure_annotation_codecs import (
+    krrood_to_json,
+    krrood_from_json,
+)
 from robokudo.types.camera import CameraObservation
 from robokudo.io.open3d_codec_utils import (
     is_open3d_point_cloud,
@@ -126,7 +132,7 @@ def _load_type(type_name: str) -> type[Any]:
 @dataclass(kw_only=True)
 class ViewPayload:
     """
-    Persistence envelope for a single CAS view.
+    Persistence envelope for a single common analysis structure view.
     """
 
     serializer_id: str
@@ -161,7 +167,7 @@ class ViewPayload:
 
 class ViewCodec:
     """
-    Interface for encoding and decoding CAS view values.
+    Interface for encoding and decoding common analysis structure view values.
     """
 
     serializer_id: str
@@ -612,9 +618,9 @@ class KrroodCodec(ViewCodec):
 
 
 @dataclass(kw_only=True)
-class CASViewCodecRegistry:
+class CommonAnalysisStructureViewCodecRegistry:
     """
-    Registry that routes CAS views to matching codecs.
+    Registry that routes common analysis structure views to matching codecs.
     """
 
     codecs: list[ViewCodec] = field(default_factory=list)
@@ -662,20 +668,22 @@ class CASViewCodecRegistry:
         self, *, view_name: str, value: Any, strict: bool = True
     ) -> dict[str, Any] | None:
         """
-        Encode a single CAS view into a storage document.
+        Encode a single common analysis structure view into a storage document.
 
         :param view_name: Name identifying the view in the stored document.
         :param value: View contents to serialize.
         :param strict: Whether a missing codec raises an exception instead of skipping
             the view.
         :return: Encoded view document, or ``None`` if skipped without a matching codec.
-        :raises CASViewCodecMissing: If no codec accepts the value and strict mode is
-            enabled.
+        :raises CommonAnalysisStructureViewCodecMissing: If no codec accepts the value
+            and strict mode is enabled.
         """
         codec = self._find_encoder(value=value)
         if codec is None:
             if strict:
-                raise CASViewCodecMissing(view_name=view_name, value_type=type(value))
+                raise CommonAnalysisStructureViewCodecMissing(
+                    view_name=view_name, value_type=type(value)
+                )
             return None
         return codec.encode(value=value).to_document(view_name=view_name)
 
@@ -683,7 +691,7 @@ class CASViewCodecRegistry:
         self, *, document: dict[str, Any], **kwargs: Any
     ) -> tuple[str, Any]:
         """
-        Decode a single storage document into one CAS view.
+        Decode a single storage document into one common analysis structure view.
 
         :param document: The storage document.
         :param kwargs: The keyword arguments that resolve world entities the view refers
@@ -698,7 +706,7 @@ class CASViewCodecRegistry:
         self, *, views: dict[str, Any], strict: bool = True
     ) -> list[dict[str, Any]]:
         """
-        Encode multiple CAS views into storage documents.
+        Encode multiple common analysis structure views into storage documents.
         """
         documents: list[dict[str, Any]] = []
         for view_name, value in views.items():
@@ -711,7 +719,7 @@ class CASViewCodecRegistry:
         self, *, documents: Iterable[dict[str, Any]], **kwargs: Any
     ) -> dict[str, Any]:
         """
-        Decode storage documents into CAS view values.
+        Decode storage documents into common analysis structure view values.
 
         :param documents: The storage documents.
         :param kwargs: The keyword arguments that resolve world entities the views refer

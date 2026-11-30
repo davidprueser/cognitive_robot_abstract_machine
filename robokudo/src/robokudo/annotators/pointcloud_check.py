@@ -1,21 +1,8 @@
-"""Point cloud validation and threshold checking.
-
-This module provides an annotator for:
-
-* Validating point cloud size
-* Configurable threshold checking
-* Customizable status responses
-* Optional error raising
-
-The annotator supports:
-
-* Configurable point count threshold
-* Different status returns for above/below threshold
-* Optional exception raising on failure
-* Detailed logging of check results
-
-.. note::
-   Point cloud must be available in CAS under CASViews.CLOUD.
+"""
+An annotator checking the number of points of the point cloud the common analysis
+structure holds under :attr:`.CommonAnalysisStructureViews.CLOUD` against a threshold,
+returning a configurable status for each side, optionally raising and logging the
+result.
 """
 
 from __future__ import annotations
@@ -27,7 +14,7 @@ import open3d as o3d
 from py_trees.common import Status
 
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.exceptions import PointCloudThresholdError, PointCloudThresholdRelation
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
 
@@ -35,10 +22,10 @@ logger = logging.getLogger(__name__)
 
 
 class PointcloudCheckAnnotator(BaseAnnotator):
-    """Check if the CASViews.Cloud contains more than X points.
+    """Check if the CommonAnalysisStructureViews.Cloud contains more than X points.
 
     .. warning::
-       Will raise exception if point cloud not found in CAS.
+       Will raise exception if point cloud not found in common analysis structure.
     """
 
     class Descriptor(BaseAnnotator.Descriptor):
@@ -50,7 +37,10 @@ class PointcloudCheckAnnotator(BaseAnnotator):
             def __init__(self) -> None:
                 #
                 self.point_threshold: int = 100
-                """Decision boundary for: if CASViews.CLOUD has less than this amount of points"""
+                """
+                Decision boundary for: if the ``CLOUD`` view has less than this amount
+                of points
+                """
 
                 self.status_below_threshold: Status = Status.FAILURE
                 """Status when below threshold"""
@@ -78,24 +68,19 @@ class PointcloudCheckAnnotator(BaseAnnotator):
 
     @catch_and_raise_to_blackboard
     def update(self) -> Status:
-        """Check point cloud size against threshold.
-
-        The method:
-
-        * Loads point cloud from CAS
-        * Counts number of points
-        * Compares against threshold:
-          * Below: Returns status_below_threshold
-          * Above: Returns status_above_threshold
-        * Optionally raises exceptions on failure
-        * Logs detailed check results
+        """
+        Compare the number of points of the point cloud of the common analysis structure
+        against the threshold, log the result and return ``status_below_threshold`` or
+        ``status_above_threshold``.
 
         :return: Configured status based on point count
         :raises PointCloudThresholdError: If point count fails threshold and raise_on_failure is True
         """
         start_timer = default_timer()
 
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
+        cloud = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.CLOUD
+        )
         assert isinstance(cloud, o3d.geometry.PointCloud)
         point_count = len(cloud.points)
         if point_count < self.descriptor.parameters.point_threshold:

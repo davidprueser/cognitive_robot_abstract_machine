@@ -22,7 +22,7 @@ from robokudo.annotators.shape_estimator import ShapeEstimatorAnnotator
 from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
 from robokudo.annotators.testing import EmptyAnnotator
 from robokudo.annotators.tsdf_annotator import TSDFAnnotator
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.pipeline import Pipeline
 from robokudo.types.annotation import (
     Classification,
@@ -77,21 +77,29 @@ def _point_grid(*, center: list[float], extent: float, count: int) -> numpy.ndar
     return offsets + numpy.asarray(center)
 
 
-def _place_cloud_in_cas(*, pipeline: Pipeline, points: numpy.ndarray) -> None:
+def _place_cloud_in_common_analysis_structure(
+    *, pipeline: Pipeline, points: numpy.ndarray
+) -> None:
     """
-    Put the points, a black color image and a matching projection model into the CAS.
+    Put the points, a black color image and a matching projection model into the common
+    analysis structure.
     """
     side_length = 40
-    pipeline.cas.set(
-        view_name=CASViews.CLOUD,
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.CLOUD,
         value=open3d.geometry.PointCloud(open3d.utility.Vector3dVector(points)),
     )
-    pipeline.cas.set(
-        view_name=CASViews.COLOR_IMAGE,
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
         value=numpy.zeros((side_length, side_length, 3), dtype=numpy.uint8),
     )
-    pipeline.cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
-    pipeline.cas.pointcloud_camera_model = _square_camera_model(side_length=side_length)
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+        value=ColorToDepthRatio(),
+    )
+    pipeline.common_analysis_structure.pointcloud_camera_model = _square_camera_model(
+        side_length=side_length
+    )
 
 
 # %% Class name
@@ -149,9 +157,13 @@ def test_renamed_cluster_color_annotator_names_its_class(
     hypothesis = ObjectHypothesis()
     hypothesis.roi.roi = Rect(width=width, height=height)
     hypothesis.roi.mask = numpy.full((height, width), 255, dtype=numpy.uint8)
-    pipeline.cas.set(view_name=CASViews.CLOUD, value=open3d.geometry.PointCloud())
-    pipeline.cas.set(view_name=CASViews.COLOR_IMAGE, value=color_image)
-    pipeline.cas.annotations.append(hypothesis)
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.CLOUD, value=open3d.geometry.PointCloud()
+    )
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE, value=color_image
+    )
+    pipeline.common_analysis_structure.annotations.append(hypothesis)
 
     assert annotator.update() == Status.SUCCESS
 
@@ -179,7 +191,7 @@ def test_renamed_shape_estimator_names_its_class(
         width=0.1, height=0.2, depth=0.3
     ).sample_points_uniformly(number_of_points=2000)
     hypothesis = ObjectHypothesis(points=box_surface)
-    pipeline.cas.annotations.append(hypothesis)
+    pipeline.common_analysis_structure.annotations.append(hypothesis)
 
     assert annotator.compute() == Status.SUCCESS
 
@@ -200,14 +212,14 @@ def test_renamed_naive_point_cloud_cluster_extractor_names_its_class(
     """
     annotator = NaivePointCloudClusterExtractor(name=renamed_annotator_name)
     pipeline = _add_to_pipeline(annotator)
-    _place_cloud_in_cas(
+    _place_cloud_in_common_analysis_structure(
         pipeline=pipeline,
         points=_point_grid(center=[0.0, 0.0, 1.0], extent=0.1, count=12),
     )
 
     assert annotator.compute() == Status.SUCCESS
 
-    (hypothesis,) = pipeline.cas.filter_annotations_by_type(
+    (hypothesis,) = pipeline.common_analysis_structure.filter_annotations_by_type(
         type_to_include=ObjectHypothesis
     )
     assert hypothesis.source == NaivePointCloudClusterExtractor.get_class_name()
@@ -227,14 +239,16 @@ def test_renamed_point_cloud_cluster_extractor_names_its_class(
         numpy.meshgrid(table_axis, table_axis, [1.0, 1.005]), axis=-1
     ).reshape(-1, 3)
     cube = _point_grid(center=[0.0, 0.0, 0.9], extent=0.1, count=12)
-    _place_cloud_in_cas(pipeline=pipeline, points=numpy.concatenate([table, cube]))
-    pipeline.cas.annotations.append(
+    _place_cloud_in_common_analysis_structure(
+        pipeline=pipeline, points=numpy.concatenate([table, cube])
+    )
+    pipeline.common_analysis_structure.annotations.append(
         Plane(model=[0.0, 0.0, 1.0, -1.0], inliers=list(range(len(table))))
     )
 
     assert annotator.compute() == Status.SUCCESS
 
-    (hypothesis,) = pipeline.cas.filter_annotations_by_type(
+    (hypothesis,) = pipeline.common_analysis_structure.filter_annotations_by_type(
         type_to_include=ObjectHypothesis
     )
     assert hypothesis.source == PointCloudClusterExtractor.get_class_name()
@@ -251,7 +265,7 @@ def test_renamed_tsdf_annotator_names_its_class(
     annotator = TSDFAnnotator(name=renamed_annotator_name)
     pipeline = _add_to_pipeline(annotator)
     camera_model = _square_camera_model(side_length=side_length)
-    pipeline.cas.camera_observation = CameraObservation(
+    pipeline.common_analysis_structure.camera_observation = CameraObservation(
         camera=Camera(
             name=PrefixedName("camera"),
             root=Body(name=PrefixedName("optical_frame")),
@@ -261,13 +275,16 @@ def test_renamed_tsdf_annotator_names_its_class(
         world_T_camera=None,
         timestamp_nanoseconds=0,
     )
-    pipeline.cas.set(view_name=CASViews.COLOR_TO_DEPTH_RATIO, value=ColorToDepthRatio())
-    pipeline.cas.set(
-        view_name=CASViews.COLOR_IMAGE,
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_TO_DEPTH_RATIO,
+        value=ColorToDepthRatio(),
+    )
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.COLOR_IMAGE,
         value=numpy.zeros((side_length, side_length, 3), dtype=numpy.uint8),
     )
-    pipeline.cas.set(
-        view_name=CASViews.DEPTH_IMAGE,
+    pipeline.common_analysis_structure.set(
+        view_name=CommonAnalysisStructureViews.DEPTH_IMAGE,
         value=numpy.full((side_length, side_length), 1000, dtype=numpy.uint16),
     )
     hypothesis = ObjectHypothesis()
@@ -276,7 +293,7 @@ def test_renamed_tsdf_annotator_names_its_class(
     hypothesis.annotations.append(
         PoseAnnotation(translation=[0.0, 0.0, 0.0], rotation=[0.0, 0.0, 0.0, 1.0])
     )
-    pipeline.cas.annotations.append(hypothesis)
+    pipeline.common_analysis_structure.annotations.append(hypothesis)
 
     assert annotator.compute() == Status.SUCCESS
 

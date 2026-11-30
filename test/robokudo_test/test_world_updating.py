@@ -22,7 +22,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
-from robokudo.cas import CAS
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.process import RoboKudo
 
 from ._object_hypotheses import make_object_hypothesis
@@ -32,7 +32,7 @@ from ._perception_process import (
     put_pass_into_world,
     robokudo_of_its_own,
 )
-from ._perception_world import camera_pose, cas_seen_from
+from ._perception_world import camera_pose, common_analysis_structure_seen_from
 
 # %% fixtures
 
@@ -108,7 +108,9 @@ class TestUpdatingTheWorldInTheMiddleOfAPass:
         robokudo.close()
 
     def test_pass_without_a_camera_pose_goes_on(self, *, robokudo: RoboKudo) -> None:
-        status = put_pass_into_world(robokudo, CAS(), make_object_hypothesis())
+        status = put_pass_into_world(
+            robokudo, CommonAnalysisStructure(), make_object_hypothesis()
+        )
 
         assert status == Status.SUCCESS
 
@@ -128,7 +130,7 @@ class TestClassOfANewObject:
 
         put_pass_into_world(
             robokudo,
-            cas_seen_from(robokudo.world, camera_pose()),
+            common_analysis_structure_seen_from(robokudo.world, camera_pose()),
             make_object_hypothesis(class_label="cup", class_confidence=0.8),
             world_updating=world_updating,
         )

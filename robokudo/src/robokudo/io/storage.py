@@ -1,19 +1,7 @@
 """
-MongoDB storage interface for RoboKudo.
-
-This module provides the core interface between RoboKudo and MongoDB for storing
-and retrieving sensor data and annotations. It supports:
-
-* Codec-driven serialization of CAS views
-* KRROOD-backed annotation serialization
-* Configurable view persistence boundaries
-* Thread-safe database operations
-
-The module handles:
-
-* RGB-D camera data
-* Camera calibration and transform objects
-* Custom RoboKudo types
+The thread-safe interface storing the views and annotations of the common analysis
+structure in MongoDB and retrieving them, with codecs for views such as RGB-D camera
+data, camera calibration, transforms and RoboKudo types.
 """
 
 from __future__ import annotations
@@ -28,15 +16,17 @@ from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
 )
 from typing_extensions import Any, TYPE_CHECKING
 
-from robokudo.cas import CAS
-from robokudo.io.cas_annotation_codecs import (
+from robokudo.common_analysis_structure import CommonAnalysisStructure
+from robokudo.io.common_analysis_structure_annotation_codecs import (
     serialize_annotations,
     deserialize_annotations,
 )
-from robokudo.io.cas_view_codecs import CASViewCodecRegistry
+from robokudo.io.common_analysis_structure_view_codecs import (
+    CommonAnalysisStructureViewCodecRegistry,
+)
 from robokudo.io.exceptions import (
     RecordedViewMissing,
-    CASViewCodecMissing,
+    CommonAnalysisStructureViewCodecMissing,
     ViewStorageFailed,
     RecordedViewNameMismatch,
 )
@@ -49,7 +39,7 @@ if TYPE_CHECKING:
 
 class StorageDocumentField(StrEnum):
     """
-    Identify fields shared by recorded CAS documents.
+    Identify fields shared by recorded common analysis structure documents.
     """
 
     WORLD = "world"
@@ -59,12 +49,12 @@ class StorageDocumentField(StrEnum):
 
     VIEW_IDS = "view_ids"
     """
-    References to persisted CAS view documents.
+    References to persisted common analysis structure view documents.
     """
 
     VIEWS = "views"
     """
-    Decoded CAS views attached during playback.
+    Decoded common analysis structure views attached during playback.
     """
 
 
@@ -73,13 +63,17 @@ class Storage:
     Main interface between RoboKudo and MongoDB.
 
     This class holds the main interface code between RoboKudo and the MongoDB database.
-    It stores sensor data and CAS views by converting specialized types (NumPy arrays,
-    ROS messages, etc.) into a BSON‑encodable dictionary format.
+    It stores sensor data and common analysis structure views by converting specialized
+    types (NumPy arrays, ROS messages, etc.) into a BSON‑encodable dictionary format.
     """
 
     BLACKLISTED_TYPES: tuple[type, ...] = (type(lambda x: x),)
-    VIEW_COLLECTION_NAME: str = "cas_views"
-    cas_view_codecs = CASViewCodecRegistry()
+    VIEW_COLLECTION_NAME: str = "common_analysis_structure_views"
+    """
+    The MongoDB collection holding the views of the stored common analysis structures.
+    """
+
+    common_analysis_structure_view_codecs = CommonAnalysisStructureViewCodecRegistry()
 
     @staticmethod
     def is_blacklisted(*, obj: Any) -> bool:
@@ -146,7 +140,7 @@ class Storage:
             Clears and reloads all documents from the database.
             """
             self.data.clear()
-            for data in self.db_reader.cas.find():
+            for data in self.db_reader.common_analysis_structure.find():
                 self.data.append(data)
             self.index = 0 if self.data else None
 
@@ -198,20 +192,24 @@ class Storage:
     @staticmethod
     def encode_view_document(*, view_name: str, view_value: Any) -> dict[str, Any]:
         """
-        Encode one CAS view value into a serializable view document.
+        Encode one common analysis structure view value into a serializable view
+        document.
 
         :param view_name: Name identifying the view in the stored document.
         :param view_value: View contents to serialize.
         :return: Encoded view document.
-        :raises CASViewCodecMissing: If no codec accepts the view contents.
+        :raises CommonAnalysisStructureViewCodecMissing: If no codec accepts the view
+            contents.
         """
-        document = Storage.cas_view_codecs.encode_view(
+        document = Storage.common_analysis_structure_view_codecs.encode_view(
             view_name=view_name,
             value=view_value,
             strict=True,
         )
         if document is None:
-            raise CASViewCodecMissing(view_name=view_name, value_type=type(view_value))
+            raise CommonAnalysisStructureViewCodecMissing(
+                view_name=view_name, value_type=type(view_value)
+            )
         return document
 
     @staticmethod
@@ -219,26 +217,30 @@ class Storage:
         *, view_document: dict[str, Any], world: World
     ) -> tuple[str, Any]:
         """
-        Decode one serialized view document into a CAS view value.
+        Decode one serialized view document into a common analysis structure view value.
 
         :param view_document: The serialized view document.
         :param world: The world whose entities the view refers to.
         """
-        return Storage.cas_view_codecs.decode_view(
+        return Storage.common_analysis_structure_view_codecs.decode_view(
             document=view_document,
             **WorldEntityWithIDKwargsTracker.from_world(world).create_kwargs(),
         )
 
-    def store_views_in_mongo(self, *, cas_dict: dict[str, Any]) -> None:
+    def store_views_in_mongo(
+        self, *, common_analysis_structure_dict: dict[str, Any]
+    ) -> None:
         """
-        Store CAS views in MongoDB.
+        Store common analysis structure views in MongoDB.
 
-        Persist CAS views in a dedicated view collection and store references to those
-        view records in ``cas_dict["view_ids"]``.
+        Persist common analysis structure views in a dedicated view collection and store
+        references to those view records in
+        ``common_analysis_structure_dict["view_ids"]``.
 
-        :param cas_dict: CAS as a dictionary to persist
+        :param common_analysis_structure_dict: Common analysis structure as a dictionary
+            to persist
         """
-        for view_name, view_value in cas_dict["views"].items():
+        for view_name, view_value in common_analysis_structure_dict["views"].items():
             view_document = Storage.encode_view_document(
                 view_name=view_name,
                 view_value=view_value,
@@ -247,23 +249,24 @@ class Storage:
             if not result.acknowledged:
                 raise ViewStorageFailed(view_name=view_name)
 
-            cas_dict["view_ids"][view_name] = result.inserted_id
+            common_analysis_structure_dict["view_ids"][view_name] = result.inserted_id
 
-    def load_views_from_mongo_in_cas(
+    def load_views_from_mongo_in_common_analysis_structure(
         self,
         *,
-        cas_document: dict[str, Any],
+        common_analysis_structure_document: dict[str, Any],
         world: World,
         excluded_view_names: set[str] | None = None,
         included_view_names: set[str] | None = None,
     ) -> None:
         """
-        Load views from MongoDB into a CAS document.
+        Load views from MongoDB into a common analysis structure document.
 
         Retrieve and decode each persisted view referenced in
         ``view_ids``.
 
-        :param cas_document: CAS document to update with loaded views
+        :param common_analysis_structure_document: Common analysis structure document to
+            update with loaded views
         :param world: The world whose entities the views refer to
         :param excluded_view_names: View names to leave undecoded for
             caller-specific handling.
@@ -271,7 +274,7 @@ class Storage:
             selects inputs.
         """
         excluded_view_names = excluded_view_names or set()
-        for expected_view_name, view_id in cas_document[
+        for expected_view_name, view_id in common_analysis_structure_document[
             StorageDocumentField.VIEW_IDS
         ].items():
             if expected_view_name in excluded_view_names:
@@ -282,7 +285,8 @@ class Storage:
             ):
                 continue
             view_document = self.load_view_document(
-                cas_document=cas_document, view_name=expected_view_name
+                common_analysis_structure_document=common_analysis_structure_document,
+                view_name=expected_view_name,
             )
             decoded_view_name, decoded_view_value = Storage.decode_view_document(
                 view_document=view_document, world=world
@@ -291,82 +295,101 @@ class Storage:
                 raise RecordedViewNameMismatch(
                     expected_name=expected_view_name, recorded_name=decoded_view_name
                 )
-            cas_document[StorageDocumentField.VIEWS][decoded_view_name] = (
-                decoded_view_value
-            )
+            common_analysis_structure_document[StorageDocumentField.VIEWS][
+                decoded_view_name
+            ] = decoded_view_value
 
     def load_view_document(
-        self, *, cas_document: dict[str, Any], view_name: str
+        self, *, common_analysis_structure_document: dict[str, Any], view_name: str
     ) -> dict[str, Any]:
         """
-        Fetch one CAS view document referenced by a recorded frame.
+        Fetch one common analysis structure view document referenced by a recorded
+        frame.
 
-        :param cas_document: Recorded frame containing references to stored views.
+        :param common_analysis_structure_document: Recorded frame containing references
+            to stored views.
         :param view_name: Name of the view to retrieve.
         :return: Stored document referenced by the frame for the requested view.
         :raises RecordedViewMissing: If the referenced view document does not exist.
         """
-        view_id = cas_document[StorageDocumentField.VIEW_IDS][view_name]
+        view_id = common_analysis_structure_document[StorageDocumentField.VIEW_IDS][
+            view_name
+        ]
         document = self.db[Storage.VIEW_COLLECTION_NAME].find_one({"_id": view_id})
         if document is None:
             raise RecordedViewMissing(view_name=view_name, view_id=view_id)
         return document
 
     @staticmethod
-    def load_annotations_from_mongo_in_cas(
-        *, cas_document: dict[str, Any], cas: CAS, world: World
+    def load_annotations_from_mongo_in_common_analysis_structure(
+        *,
+        common_analysis_structure_document: dict[str, Any],
+        common_analysis_structure: CommonAnalysisStructure,
+        world: World,
     ) -> None:
         """
-        Load annotations from MongoDB into a CAS.
+        Load annotations from MongoDB into a common analysis structure.
 
-        Restore the annotations from the database and insert them into
-        the CAS. If no (pickled) annotations are available, cas will be
-        untouched.
+        Restore the annotations from the database and insert them into the common
+        analysis structure. If no (pickled) annotations are available, common analysis
+        structure will be untouched.
 
-        :param cas_document: A dict representing a frame of a CAS in the
-            database
-        :param cas: The 'robokudo.cas.CAS' instance where the
+        :param common_analysis_structure_document: A dict representing a frame of a
+            common analysis structure in the database
+        :param common_analysis_structure: The 'robokudo.common_analysis_structure.CommonAnalysisStructure' instance where the
             annotations shall be inserted to
         :param world: The world whose entities the annotations refer to
         """
-        if cas_document["annotations"]:
-            cas.annotations = deserialize_annotations(
-                cas_document["annotations"],
+        if common_analysis_structure_document["annotations"]:
+            common_analysis_structure.annotations = deserialize_annotations(
+                common_analysis_structure_document["annotations"],
                 **WorldEntityWithIDKwargsTracker.from_world(world).create_kwargs(),
             )
 
     @staticmethod
-    def generate_dict_from_real_cas(*, cas: CAS) -> dict[str, Any]:
+    def generate_dict_from_real_common_analysis_structure(
+        *, common_analysis_structure: CommonAnalysisStructure
+    ) -> dict[str, Any]:
         """
-        Convert a CAS instance to a MongoDB-compatible dictionary.
+        Convert a common analysis structure instance to a MongoDB-compatible dictionary.
 
-        Generate a dictionary representation from CAS that is ready for storage. All
-        views are validated through the active view codec registry.
+        Generate a dictionary representation from common analysis structure that is
+        ready for storage. All views are validated through the active view codec
+        registry.
 
-        :param cas: Input CAS that should be used to create a dict-representation of it.
-        :return: A dict with references to parts of the input CAS.
+        :param common_analysis_structure: Input common analysis structure that should be
+            used to create a dict-representation of it.
+        :return: A dict with references to parts of the input common analysis structure.
         """
-        serialized_annotations = serialize_annotations(cas.annotations)
-        for view_name, view_value in cas.views.items():
+        serialized_annotations = serialize_annotations(
+            common_analysis_structure.annotations
+        )
+        for view_name, view_value in common_analysis_structure.views.items():
             Storage.encode_view_document(view_name=view_name, view_value=view_value)
 
         result = {
-            "timestamp": cas.timestamp,
-            "timestamp_readable": cas.timestamp_readable,
+            "timestamp": common_analysis_structure.timestamp,
+            "timestamp_readable": common_analysis_structure.timestamp_readable,
             "annotations": serialized_annotations,
             "annotations_format": "krrood_v1",
-            "views": dict(cas.views),
+            "views": dict(common_analysis_structure.views),
         }
 
         return result
 
-    def store_cas_dict(self, *, cas_dict: dict[str, Any]) -> InsertOneResult:
+    def store_common_analysis_structure_dict(
+        self, *, common_analysis_structure_dict: dict[str, Any]
+    ) -> InsertOneResult:
         """
-        Store a CAS dictionary in MongoDB.
+        Store a common analysis structure dictionary in MongoDB.
 
-        Stores the views and creates a CAS document in MongoDB that references them.
+        Stores the views and creates a common analysis structure document in MongoDB
+        that references them.
 
-        :param cas_dict: Dictionary representation of a CAS
-        :return: MongoDB ObjectId of the stored CAS document
+        :param common_analysis_structure_dict: Dictionary representation of a common
+            analysis structure
+        :return: MongoDB ObjectId of the stored common analysis structure document
         """
-        return self.db.cas.insert_one(cas_dict)
+        return self.db.common_analysis_structure.insert_one(
+            common_analysis_structure_dict
+        )

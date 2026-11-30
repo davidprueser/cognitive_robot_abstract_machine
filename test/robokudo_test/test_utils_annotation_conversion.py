@@ -14,7 +14,7 @@ from builtin_interfaces.msg import Time
 from geometry_msgs.msg import PoseStamped
 from scipy.spatial.transform import Rotation as R
 
-from robokudo.cas import CAS
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.types.annotation import (
     PoseAnnotation,
     StampedPoseAnnotation,
@@ -72,8 +72,8 @@ class TestUtilsAnnotationConversion(object):
     """
 
     @pytest.fixture
-    def cas_with_tf(self):
-        cas = CAS()
+    def common_analysis_structure_with_tf(self):
+        common_analysis_structure = CommonAnalysisStructure()
 
         camera_frame = "some_weird_non_default_frame_id"
         timestamp_nanoseconds = 123_000_000_456
@@ -96,7 +96,7 @@ class TestUtilsAnnotationConversion(object):
             reference_frame=world_body,
             child_frame=camera_body,
         )
-        cas.camera_observation = CameraObservation(
+        common_analysis_structure.camera_observation = CameraObservation(
             camera=Camera(
                 name=PrefixedName(name="camera"),
                 root=camera_body,
@@ -106,7 +106,7 @@ class TestUtilsAnnotationConversion(object):
             world_T_camera=world_T_camera,
             timestamp_nanoseconds=timestamp_nanoseconds,
         )
-        return cas
+        return common_analysis_structure
 
     def test_pose_annotation_to_stamped_pose_annotation_can_convert(self):
         converter = PoseAnnotationToStampedPoseAnnotationConverter()
@@ -178,7 +178,7 @@ class TestUtilsAnnotationConversion(object):
         assert not converter.can_convert(annotation=Annotation())
 
     def test_semantic_color_2_od_converter_convert(self):
-        cas = CAS()
+        common_analysis_structure = CommonAnalysisStructure()
         od = ObjectDesignator()
 
         converter = SemanticColor2ODConverter()
@@ -186,7 +186,11 @@ class TestUtilsAnnotationConversion(object):
         semantic_color = SemanticColor()
         semantic_color.color = "some_weird_non_default_color"
 
-        converter.convert(annotation=semantic_color, cas=cas, object_designator=od)
+        converter.convert(
+            annotation=semantic_color,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=od,
+        )
 
         assert len(od.color) == 1
         assert od.color[0] == semantic_color.color
@@ -197,7 +201,7 @@ class TestUtilsAnnotationConversion(object):
         assert not converter.can_convert(annotation=Annotation())
 
     def test_classification_2_od_converter_convert(self):
-        cas = CAS()
+        common_analysis_structure = CommonAnalysisStructure()
         od = ObjectDesignator()
 
         converter = Classification2ODConverter()
@@ -205,7 +209,11 @@ class TestUtilsAnnotationConversion(object):
         classification = Classification()
         classification.classname = "some_weird_non_default_classname"
 
-        converter.convert(annotation=classification, cas=cas, object_designator=od)
+        converter.convert(
+            annotation=classification,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=od,
+        )
 
         assert od.type == classification.classname
 
@@ -215,7 +223,7 @@ class TestUtilsAnnotationConversion(object):
         assert not converter.can_convert(annotation=Annotation())
 
     def test_stamped_pose_2_od_converter_convert(self):
-        cas = CAS()
+        common_analysis_structure = CommonAnalysisStructure()
         od = ObjectDesignator()
 
         converter = StampedPose2ODConverter()
@@ -228,7 +236,9 @@ class TestUtilsAnnotationConversion(object):
         stamped_pose_annotation.timestamp = Time(sec=123, nanosec=456)
 
         converter.convert(
-            annotation=stamped_pose_annotation, cas=cas, object_designator=od
+            annotation=stamped_pose_annotation,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=od,
         )
 
         assert len(od.pose) == 1
@@ -248,9 +258,12 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=PoseAnnotation())
         assert not converter.can_convert(annotation=Annotation())
 
-    def test_pose_2_od_converter_convert_in_camera(self, cas_with_tf: CAS):
-        cas_with_tf.camera_observation = replace(
-            cas_with_tf.require_camera_observation(), world_T_camera=None
+    def test_pose_2_od_converter_convert_in_camera(
+        self, common_analysis_structure_with_tf: CommonAnalysisStructure
+    ):
+        common_analysis_structure_with_tf.camera_observation = replace(
+            common_analysis_structure_with_tf.require_camera_observation(),
+            world_T_camera=None,
         )
         od = ObjectDesignator()
 
@@ -262,12 +275,14 @@ class TestUtilsAnnotationConversion(object):
         pose_annotation.rotation = np.random.rand(4)
 
         converter.convert(
-            annotation=pose_annotation, cas=cas_with_tf, object_designator=od
+            annotation=pose_annotation,
+            common_analysis_structure=common_analysis_structure_with_tf,
+            object_designator=od,
         )
 
         assert len(od.pose) == 1
         pose: PoseStamped = od.pose[0]
-        observation = cas_with_tf.require_camera_observation()
+        observation = common_analysis_structure_with_tf.require_camera_observation()
         assert pose.header.frame_id == observation.camera.root.name.name
         assert (
             pose.header.stamp.sec == observation.timestamp_nanoseconds // 1_000_000_000
@@ -284,9 +299,11 @@ class TestUtilsAnnotationConversion(object):
         assert pose.pose.orientation.z == pose_annotation.rotation[2]
         assert pose.pose.orientation.w == pose_annotation.rotation[3]
 
-    def test_pose_2_od_converter_convert_in_world(self, cas_with_tf: CAS):
+    def test_pose_2_od_converter_convert_in_world(
+        self, common_analysis_structure_with_tf: CommonAnalysisStructure
+    ):
         camera_to_world_quat = (
-            cas_with_tf.require_camera_observation()
+            common_analysis_structure_with_tf.require_camera_observation()
             .world_T_camera_or_raise()
             .quaternion.to_list()
         )
@@ -300,7 +317,9 @@ class TestUtilsAnnotationConversion(object):
         pose_annotation.rotation = np.random.rand(4)
 
         converter.convert(
-            annotation=pose_annotation, cas=cas_with_tf, object_designator=od
+            annotation=pose_annotation,
+            common_analysis_structure=common_analysis_structure_with_tf,
+            object_designator=od,
         )
 
         new_rotation = (
@@ -310,7 +329,7 @@ class TestUtilsAnnotationConversion(object):
         assert len(od.pose) == 1
         pose: PoseStamped = od.pose[0]
         assert pose.header.frame_id == "map"
-        observation = cas_with_tf.require_camera_observation()
+        observation = common_analysis_structure_with_tf.require_camera_observation()
         assert (
             pose.header.stamp.sec == observation.timestamp_nanoseconds // 1_000_000_000
         )
@@ -335,9 +354,11 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=position_annotation)
         assert not converter.can_convert(annotation=other_ann)
 
-    def test_position_2_od_converter_convert(self, cas_with_tf: CAS):
+    def test_position_2_od_converter_convert(
+        self, common_analysis_structure_with_tf: CommonAnalysisStructure
+    ):
         camera_to_world_quat = (
-            cas_with_tf.require_camera_observation()
+            common_analysis_structure_with_tf.require_camera_observation()
             .world_T_camera_or_raise()
             .quaternion.to_list()
         )
@@ -351,7 +372,9 @@ class TestUtilsAnnotationConversion(object):
         position_annotation.translation = np.random.rand(3)
 
         converter.convert(
-            annotation=position_annotation, cas=cas_with_tf, object_designator=od
+            annotation=position_annotation,
+            common_analysis_structure=common_analysis_structure_with_tf,
+            object_designator=od,
         )
 
         assert len(od.pose) == 1
@@ -374,9 +397,11 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=StampedPositionAnnotation())
         assert not converter.can_convert(annotation=Annotation())
 
-    def test_stamped_position_2_od_converter_convert(self, cas_with_tf: CAS):
+    def test_stamped_position_2_od_converter_convert(
+        self, common_analysis_structure_with_tf: CommonAnalysisStructure
+    ):
         camera_to_world_quat = (
-            cas_with_tf.require_camera_observation()
+            common_analysis_structure_with_tf.require_camera_observation()
             .world_T_camera_or_raise()
             .quaternion.to_list()
         )
@@ -392,7 +417,9 @@ class TestUtilsAnnotationConversion(object):
         stamped_pose_annotation.timestamp = Time(sec=123, nanosec=456)
 
         converter.convert(
-            annotation=stamped_pose_annotation, cas=cas_with_tf, object_designator=od
+            annotation=stamped_pose_annotation,
+            common_analysis_structure=common_analysis_structure_with_tf,
+            object_designator=od,
         )
 
         assert len(od.pose) == 1
@@ -419,7 +446,7 @@ class TestUtilsAnnotationConversion(object):
 
     def test_bounding_box_3d_for_shape_size_converter_convert(self):
         od = ObjectDesignator()
-        cas = CAS()
+        common_analysis_structure = CommonAnalysisStructure()
 
         converter = BoundingBox3DForShapeSizeConverter()
 
@@ -428,7 +455,11 @@ class TestUtilsAnnotationConversion(object):
         bbox3d.y_length = np.random.randint(sys.maxsize)
         bbox3d.z_length = np.random.randint(sys.maxsize)
 
-        converter.convert(annotation=bbox3d, cas=cas, object_designator=od)
+        converter.convert(
+            annotation=bbox3d,
+            common_analysis_structure=common_analysis_structure,
+            object_designator=od,
+        )
 
         assert (
             od.size == ""
@@ -453,7 +484,11 @@ class TestUtilsAnnotationConversion(object):
         shape = Shape()
         shape.geometry = SemDTSphere(radius=0.17)
 
-        converter.convert(annotation=shape, cas=CAS(), object_designator=od)
+        converter.convert(
+            annotation=shape,
+            common_analysis_structure=CommonAnalysisStructure(),
+            object_designator=od,
+        )
 
         assert len(od.shape) == 1
         assert od.shape[0] == shape.shape_name
@@ -471,7 +506,11 @@ class TestUtilsAnnotationConversion(object):
         shape = Cuboid()
         shape.geometry = SemDTBox()
 
-        converter.convert(annotation=shape, cas=CAS(), object_designator=od)
+        converter.convert(
+            annotation=shape,
+            common_analysis_structure=CommonAnalysisStructure(),
+            object_designator=od,
+        )
 
         assert len(od.shape) == 1
         assert od.shape[0] == shape.shape_name
@@ -494,7 +533,11 @@ class TestUtilsAnnotationConversion(object):
         shape = Cylinder()
         shape.geometry = SemDTCylinder(width=0.22, height=0.41)
 
-        converter.convert(annotation=shape, cas=CAS(), object_designator=od)
+        converter.convert(
+            annotation=shape,
+            common_analysis_structure=CommonAnalysisStructure(),
+            object_designator=od,
+        )
 
         assert len(od.shape) == 1
         assert od.shape[0] == shape.shape_name
@@ -507,7 +550,11 @@ class TestUtilsAnnotationConversion(object):
         shape = Sphere()
         shape.geometry = SemDTSphere(radius=np.random.random())
 
-        converter.convert(annotation=shape, cas=CAS(), object_designator=od)
+        converter.convert(
+            annotation=shape,
+            common_analysis_structure=CommonAnalysisStructure(),
+            object_designator=od,
+        )
 
         assert len(od.shape) == 1
         assert od.shape[0] == shape.shape_name
@@ -528,7 +575,11 @@ class TestUtilsAnnotationConversion(object):
         loc = LocationAnnotation()
         loc.region = Region(name=PrefixedName(name="some_weird_non_default_name"))
 
-        converter.convert(annotation=loc, cas=CAS(), object_designator=od)
+        converter.convert(
+            annotation=loc,
+            common_analysis_structure=CommonAnalysisStructure(),
+            object_designator=od,
+        )
 
         assert od.location == str(loc.region.name)
 
@@ -540,6 +591,10 @@ class TestUtilsAnnotationConversion(object):
         loc = LocationAnnotation()
         loc.name = "legacy_location_name"
 
-        converter.convert(annotation=loc, cas=CAS(), object_designator=od)
+        converter.convert(
+            annotation=loc,
+            common_analysis_structure=CommonAnalysisStructure(),
+            object_designator=od,
+        )
 
         assert od.location == loc.name

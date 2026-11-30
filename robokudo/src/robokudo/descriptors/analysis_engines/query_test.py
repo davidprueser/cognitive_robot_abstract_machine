@@ -24,7 +24,7 @@ from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.query import QueryAnnotator
 from robokudo.behaviours.action_server_checks import ActionServerNoPreemptRequest
-from robokudo.cas import CASViews
+from robokudo.common_analysis_structure import CommonAnalysisStructureViews
 from robokudo.identifier import BBIdentifier
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
@@ -73,7 +73,7 @@ class PrintNumbers(BaseAnnotator):
 
 class CheckQueryType(BaseAnnotator):
     """
-    Checks if the query type on the CAS is 'numbers'.
+    Checks if the query type on the common analysis structure is 'numbers'.
     """
 
     def __init__(self, name: str = "CheckQueryType") -> None:
@@ -81,11 +81,14 @@ class CheckQueryType(BaseAnnotator):
 
     def update(self) -> Status:
         """
-        :return: :attr:`Status.SUCCESS` if the query on the CAS asks for ``numbers``,
+        :return: :attr:`Status.SUCCESS` if the query on the common analysis structure
+            asks for ``numbers``,
             :attr:`Status.FAILURE` otherwise or if there is no query.
         """
-        # Retrieve the query from the CAS
-        query = self.get_cas().get(view_name=CASViews.QUERY)
+        # Retrieve the query from the common analysis structure
+        query = self.get_common_analysis_structure().get(
+            view_name=CommonAnalysisStructureViews.QUERY
+        )
 
         # Check if the query type is 'numbers'
         if query and getattr(query.obj, "type", None) == "numbers":

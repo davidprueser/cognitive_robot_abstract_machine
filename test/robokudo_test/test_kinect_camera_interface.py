@@ -18,7 +18,7 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 from sensor_msgs.msg import CameraInfo
 
-from robokudo.cas import CAS
+from robokudo.common_analysis_structure import CommonAnalysisStructure
 from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
 from robokudo.exceptions import CameraDataMissing, UnknownWorldFrameError
 from robokudo.io.camera_interface import KinectCameraInterface
@@ -102,7 +102,10 @@ class TestFailedCameraPlacement:
     ) -> None:
         receive_a_frame(camera_interface)
         with pytest.raises(UnknownWorldFrameError):
-            camera_interface.set_data(cas=CAS(), world=world_without_the_world_frame())
+            camera_interface.set_data(
+                common_analysis_structure=CommonAnalysisStructure(),
+                world=world_without_the_world_frame(),
+            )
 
         receiving = Thread(
             target=receive_a_frame, args=(camera_interface,), daemon=True
@@ -185,18 +188,20 @@ def locate_camera(
     camera_interface.tf_wrapper.tf_buffer.set_transform(world_T_camera, "test")
 
 
-def read_frame(camera_interface: KinectCameraInterface) -> CAS:
+def read_frame(camera_interface: KinectCameraInterface) -> CommonAnalysisStructure:
     """
-    Read the frame ``camera_interface`` holds into a new CAS, as the collection reader
-    does.
+    Read the frame ``camera_interface`` holds into a new common analysis structure, as
+    the collection reader does.
 
     :param camera_interface: The camera interface holding a frame.
-    :return: The CAS.
+    :return: The common analysis structure.
     """
     assert camera_interface.has_new_data()
-    cas = CAS()
-    camera_interface.set_data(cas=cas, world=World())
-    return cas
+    common_analysis_structure = CommonAnalysisStructure()
+    camera_interface.set_data(
+        common_analysis_structure=common_analysis_structure, world=World()
+    )
+    return common_analysis_structure
 
 
 class TestCameraPoseAtAcquisitionTime:
@@ -256,11 +261,13 @@ class TestCameraPoseAtAcquisitionTime:
         assert turning_camera_interface.has_new_data()
         receive_a_frame(turning_camera_interface, Time(sec=2))
 
-        cas = CAS()
-        turning_camera_interface.set_data(cas=cas, world=World())
+        common_analysis_structure = CommonAnalysisStructure()
+        turning_camera_interface.set_data(
+            common_analysis_structure=common_analysis_structure, world=World()
+        )
 
         np.testing.assert_allclose(
-            cas.require_camera_observation().world_T_camera.to_np(),
+            common_analysis_structure.require_camera_observation().world_T_camera.to_np(),
             camera_pose(x=2.0).to_np(),
         )
 
