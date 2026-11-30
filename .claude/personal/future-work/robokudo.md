@@ -8,6 +8,13 @@ in a plan of their own.
 
 - Rename `CAS` to `PerceptionFrame`. It stays a separate object from `PerceptionFrameContext`:
   a frame lives from one capture to the next, the extension as long as the statechart.
+  - A rename already exists as fork draft PR #49 (branch `rename-cas-to-common-analysis-structure`,
+    moved off cram2#1099). It uses the placeholder `CommonAnalysisStructure`; update that branch to
+    `PerceptionFrame` (`robokudo.perception_frame`, `PerceptionFrameViews`, `get_perception_frame()`,
+    `perception_frame`) instead of renaming twice, and merge `main` into it first.
+  - Spell identifiers `perception_frame`, never a bare `frame`, which reads as a coordinate frame.
+  - The cramph port does not need the rename: its classes hold and pass on `CAS`, and the rename
+    updates them mechanically with everything else.
 - Replace the `views` dictionary with typed fields:
   - **Sensor data** as a dataclass that a camera interface fills, building on
     `robokudo.types.camera.CameraObservation`: color image, depth image, color-to-depth ratio.
