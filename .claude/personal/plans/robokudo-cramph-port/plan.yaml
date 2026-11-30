@@ -73,7 +73,7 @@ items:
   depends_on:
   - cas-context-and-annotator-node
   notes: 'CollectionReaderAnnotator becomes a node that observes UNKNOWN until a frame newer
-    than its own start arrives, then hands the filled CAS to PerceptionFrameContext.start_new_frame,
+    than its own start arrives, then hands the filled CAS to PerceptionFrameContext.start_new_perception_frame,
     which numbers it and makes it current. This replaces the pipeline node refilling the CAS, so
     no extra node starts a frame. A frame may be captured anywhere in a statechart, also midway;
     a new frame replaces the current one, as today. The shared reading core does not copy the
@@ -141,7 +141,7 @@ items:
     as a Parallel sibling). Authors'' proposal: an executor extension that attaches to whichever
     cramph runs and refreshes the visualizers in after_tick. Key and mouse callbacks of annotators
     are routed through it. With no pipeline node, nothing is keyed by pipeline name any more: a
-    cycle begins at PerceptionFrameContext.start_new_frame, where the processing duration is measured
+    cycle begins at PerceptionFrameContext.start_new_perception_frame, where the processing duration is measured
     from and the annotator outputs are redrawn.
 
     '
