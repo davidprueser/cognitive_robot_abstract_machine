@@ -45,7 +45,7 @@ tracks:
   wave: migration
 items:
 - id: cas-context-and-annotator-node
-  title: Annotator node, pipeline node and the CAS as a context extension
+  title: Perception node base class, annotator nodes and the CAS as a context extension
   track: demo-port
   status: in progress
   recommended_model: opus
@@ -53,12 +53,16 @@ items:
   pull_request_number: 47
   session: local Claude Code session 8b4e3a4e-6fab-4205-bd6c-7a30467f8cd3
   depends_on: []
-  notes: 'Authors'' design: an extension holding the current CAS, added by the pipeline''s
-    executor in extend_context; the pipeline node puts a fresh CAS in on every start and reset;
-    annotators list it in required_context_extensions. One pipeline per statechart. Decide
-    here the split between annotator nodes (work on the CAS) and utility nodes (read frame,
-    write the world). Threaded annotators build on the non-waiting node. World writes stay
-    on the tick thread (CasADi is not thread-safe). Test with mimics.
+  notes: 'Decided 2026-11-30: no pipeline node and no one-pipeline rule. PerceptionStatechartNode
+    (was CASNode) is the base class of every RoboKudo node and requires PerceptionFrameContext
+    (was CASAccess), the extension holding the current CAS, as giskardpy''s MotionStatechartNode
+    requires MotionControlContext. An executor extension PerceptionControl adds it in extend_context,
+    as giskardpy''s MotionControl does. The CAS and the extension stay two objects: a frame lives
+    from one capture to the next, the extension as long as the statechart, and a threaded annotator
+    keeps writing into the CAS of its start. Annotator nodes work on the CAS; utility nodes (read
+    frame, write the world) are plain perception nodes on the tick thread. Threaded annotators
+    build on ThreadedNode. World writes stay on the tick thread (CasADi is not thread-safe). Test
+    with mimics.
 
     '
 - id: read-frame-node
@@ -69,11 +73,15 @@ items:
   depends_on:
   - cas-context-and-annotator-node
   notes: 'CollectionReaderAnnotator becomes a node that observes UNKNOWN until a frame newer
-    than its own start arrives, then puts the frame into the CAS. Camera interfaces live in
-    an extension of the RoboKudo process; the node only names the camera. The demo''s kinect_wo_tf
-    config needs no TF, so the camera pose rework (fork PR #22, one pose source per camera
-    config) stays out of scope here. Shared core, two shells: the py_trees CollectionReaderAnnotator
-    keeps working on the same reading code.
+    than its own start arrives, then hands the filled CAS to PerceptionFrameContext.start_new_frame,
+    which numbers it and makes it current. This replaces the pipeline node refilling the CAS, so
+    no extra node starts a frame. A frame may be captured anywhere in a statechart, also midway;
+    a new frame replaces the current one, as today. The shared reading core does not copy the
+    query into the new CAS; the py_trees shell keeps copying it until remove-py-trees (see
+    query-context-extension). Camera interfaces live in an extension of the RoboKudo process; the
+    node only names the camera. The demo''s kinect_wo_tf config needs no TF, so the camera pose
+    rework (fork PR #22, one pose source per camera config) stays out of scope here. Shared core,
+    two shells: the py_trees CollectionReaderAnnotator keeps working on the same reading code.
 
     '
 - id: demo-annotator-nodes
@@ -100,7 +108,7 @@ items:
   - read-frame-node
   - demo-annotator-nodes
   notes: 'The demo engine becomes a cramph in standalone mode: RepeatUntil at the root over
-    the pipeline node, run by a StatechartExecutor with a RealTimePacer instead of the py_trees
+    a Sequence of the demo''s nodes (no pipeline node), run by a StatechartExecutor with a RealTimePacer instead of the py_trees
     tick loop. Ticks are cheap, so tick often (one transition per node per tick). Its tests
     use the stored CAS frames in robokudo_test_data; the developer validates it locally against
     the rosbag baseline (fork-only draft PR #45, never stacked on). The minimal PoC every
@@ -117,7 +125,8 @@ items:
   notes: 'Meeting decision: a dedicated executor fetches the world from the world service,
     inserts it as the context''s world and executes the cramph it is given. In this wave the
     cramph comes from the process configuration (standalone mode); fetching it from coraplex
-    comes in the shared-statechart wave. Replaces RoboKudo.run for ported engines. Ask whether
+    comes in the shared-statechart wave. Replaces RoboKudo.run for ported engines. Its default executor extensions include PerceptionControl.
+    Ask whether
     its per-tick catch-all (an approved exception) survives or a failed node ends the cramph.
 
     '
@@ -131,7 +140,9 @@ items:
   notes: 'Visualizers are keyed by pipeline name on the blackboard and live in the tree (VisualizationManager
     as a Parallel sibling). Authors'' proposal: an executor extension that attaches to whichever
     cramph runs and refreshes the visualizers in after_tick. Key and mouse callbacks of annotators
-    are routed through it.
+    are routed through it. With no pipeline node, nothing is keyed by pipeline name any more: a
+    cycle begins at PerceptionFrameContext.start_new_frame, where the processing duration is measured
+    from and the annotator outputs are redrawn.
 
     '
 - id: loaded-models-extension
@@ -146,6 +157,23 @@ items:
     decide here: how nodes get a model from it, and whether loading is eager from the process
     configuration or on first use. Also covers the authors'' gap of setting up nodes before
     they join, so heavy setup never runs inside a recompile.
+
+    '
+- id: query-context-extension
+  title: The query as a context extension of its own
+  track: perception-executor
+  status: not started
+  recommended_model: sonnet
+  depends_on:
+  - read-frame-node
+  - robokudo-perception-executor
+  notes: 'A query lives for a whole request, across frames, so it moves out of the CAS into an
+    extension of its own; the reader no longer carries it into each new CAS (collection_reader.py
+    copies it today). Whoever receives the query puts it in (today the QueryAnnotator through
+    the action server, later the goal of the cramph) and the reply clears it; region_filter, image_cluster_extractor,
+    object_hypothesis_visualizer, query_based_task_scheduler and GenerateQueryResult read it there.
+    The extension replaces the query as a whole and never mutates it, so a threaded annotator
+    that a restart superseded may read a newer query without harm.
 
     '
 - id: cramph-executable-proxies
@@ -205,8 +233,11 @@ items:
   recommended_model: sonnet
   depends_on:
   - remaining-annotator-batches
-  notes: 'Port the remaining analysis engines (36 import py_trees) to cramphs, remove the
-    py_trees shells, the blackboard, the query annotators and the action server checks (the
+  - query-context-extension
+  notes: 'Port the remaining analysis engines (36 import py_trees) to cramphs: an engine or
+    subtree becomes a composite node that builds its nodes in expand, importable as a building
+    block, and AnalysisEngineInterface and SubtreeInterface are removed. Remove the py_trees shells
+    (the reader shell''s copying of the query included), the blackboard, the query annotators and the action server checks (the
     goal is the query, cancelling is an interrupt). Decide whether the external robokudo_*
     packages (faces, yolo_world, grounded_sam, ...) are ported in this stack or by their owners.
     api-break: describe the migration for users.
