@@ -1,11 +1,14 @@
 ## Plan
-- robokudo.statechart: CASAccess, CASNode, AnnotatorNode, ThreadedAnnotatorNode, PipelineNode, SecondPipelineError
+- robokudo.statechart: PerceptionStatechartNode, PerceptionFrameContext, PerceptionControl, AnnotatorNode, ThreadedAnnotatorNode
+- No pipeline node (decided 2026-11-30); the node capturing a frame calls start_new_perception_frame
+- Builds on robokudo.cas; the CAS rename is parked as fork draft PR #49 (moved off cram2#1099)
 - robokudo depends on cramph (user approved)
 
 ## Done
-- Implemented with 16 tests in test/robokudo_test/test_statechart (pass, stable over 5 runs); krrood format/check clean
-- Committed 56372f81ea and pushed; draft PR #47 description matches
+- Reworked in 08b85f03 on top of main (merged e0dbbd71): 17 tests in test/robokudo_test/test_statechart pass, stable over 5 runs, with --confcutdir=test/robokudo_test/test_statechart (test/robokudo_test/conftest.py needs ROS); pre-commit hooks clean
+- PR #47 title and description updated to the new design
 
 ## Next
-- User review of PR #47 (decisions: annotate returns bool, CASNode for utility nodes, one pipeline per context)
-- robokudo-perception-executor adds CASAccess to its default context extensions
+- User review of PR #47; suggested label: new-feature
+- read-frame-node calls PerceptionFrameContext.start_new_perception_frame
+- robokudo-perception-executor lists PerceptionControl among its default executor extensions
