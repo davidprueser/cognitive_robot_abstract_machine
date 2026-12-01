@@ -44,21 +44,6 @@ tracks:
   name: Remaining annotators, engines and packages
   wave: migration
 items:
-- id: cas-context-and-annotator-node
-  title: Perception node base class, annotator nodes and the CAS as a context extension
-  track: demo-port
-  status: in progress
-  recommended_model: opus
-  branch: cas-context-and-annotator-node
-  pull_request_number: 47
-  session: local Claude Code session 8b4e3a4e-6fab-4205-bd6c-7a30467f8cd3
-  depends_on: []
-  notes: 'Upstream PR cram2#1106 opened 2026-12-01 (label new-feature); fork PR #47 marked
-    ready. Next: upstream review. Design decided 2026-11-30, rationale in the PR description:
-    PerceptionStatechartNode is the base of every RoboKudo node and requires PerceptionFrameContext,
-    which RoboKudo''s executor returns from default_context_extensions; no pipeline node,
-    no executor extension. Annotator nodes work only on the CAS of their start; threaded ones
-    build on ThreadedNode; world writes stay on the tick thread.'
 - id: read-frame-node
   title: Camera reading node and the camera as an extension
   track: demo-port
@@ -67,16 +52,19 @@ items:
   branch: read-frame-node
   pull_request_number: 50
   session: local Claude Code session 72b494be-7ce3-498f-987e-0ea84af6fe84
-  depends_on:
-  - cas-context-and-annotator-node
-  notes: 'Fork PR #50. A camera reader node observes UNKNOWN until its camera delivers an unread frame, then hands the filled CAS to PerceptionFrameContext.replace_perception_frame. Camera interfaces live in a context extension; the node only names the camera. One reading core on CameraInterface, two shells: the py_trees CollectionReaderAnnotator keeps copying the query, the core does not (query-context-extension). Camera pose rework (fork PR #22) out of scope: kinect_wo_tf needs no TF.'
+  depends_on: []
+  notes: 'Fork PR #50. A camera reader node observes UNKNOWN until its camera delivers an
+    unread frame, then hands the filled CAS to PerceptionFrameContext.replace_perception_frame.
+    PerceptionFrameContext holds the cameras by name and no frame until the first capture;
+    the node only names the camera. One reading core on CameraInterface, two shells: the py_trees
+    CollectionReaderAnnotator keeps copying the query, the core does not (query-context-extension).
+    Camera pose rework (fork PR #22) out of scope: kinect_wo_tf needs no TF.'
 - id: demo-annotator-nodes
   title: Port demo.py's annotators to native nodes
   track: demo-port
   status: not started
   recommended_model: sonnet
-  depends_on:
-  - cas-context-and-annotator-node
+  depends_on: []
   notes: 'ImagePreprocessor, PointcloudCrop, Plane, PointCloudClusterExtractor and WorldUpdating.
     Shared core, two shells: the computation moves onto a dataclass the node owns, configured
     by its own fields (no Descriptor classes), and the py_trees annotator becomes a thin shell
@@ -212,4 +200,4 @@ items:
     are ported in this stack or by their owners. api-break: describe the migration for users.
 
     '
-landed_item_count: 3
+landed_item_count: 4
