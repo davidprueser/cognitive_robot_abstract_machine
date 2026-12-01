@@ -12,6 +12,6 @@
 - 1d48eaa7 answers review questions: AnnotatorNode states its contract (reads and writes nothing but the CAS) instead of PerceptionStatechartNode setting readers and world writers apart; annotate returns whether the annotation succeeded, nothing to annotate being a success (could_annotate renamed to succeeded / annotation_succeeds); 16 tests pass, stable over 5 runs
 
 ## Next
-- User review of PR #47; suggested label: new-feature
+- Upstream review of cram2#1106 (opened 2026-12-01 from 1d48eaa7, label new-feature, merges cleanly into cram2/main 1536cc2d); fork PR #47 marked ready
 - read-frame-node calls PerceptionFrameContext.replace_perception_frame
 - robokudo-perception-executor returns PerceptionFrameContext from default_context_extensions
