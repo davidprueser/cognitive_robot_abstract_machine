@@ -64,5 +64,5 @@ Raised on 2026-12-01 in the review of fork PR #50 (`read-frame-node`); deferred 
   annotator uses the frame of its enclosing engine, whatever camera it reads; annotators stay
   unchanged, as with today's py_trees `Pipeline` owning its CAS. Changes `PerceptionFrameContext`
   and `PerceptionStatechartNode.cas` from #47 (cram2#1106) and partly reverses "no pipeline node".
-- Several cameras in one statechart, one after the other, need no change: `CameraContext` holds
-  the cameras by name.
+- Several cameras in one statechart, one after the other, need no change: `PerceptionFrameContext`
+  holds the cameras by name (#50).
