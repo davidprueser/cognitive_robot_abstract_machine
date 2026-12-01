@@ -62,8 +62,11 @@ items:
 - id: read-frame-node
   title: Camera reading node and the camera as an extension
   track: demo-port
-  status: not started
+  status: in progress
   recommended_model: sonnet
+  branch: read-frame-node
+  pull_request_number: 50
+  session: local Claude Code session 72b494be-7ce3-498f-987e-0ea84af6fe84
   depends_on:
   - cas-context-and-annotator-node
   notes: 'Fork PR #50. A camera reader node observes UNKNOWN until its camera delivers an unread frame, then hands the filled CAS to PerceptionFrameContext.replace_perception_frame. Camera interfaces live in a context extension; the node only names the camera. One reading core on CameraInterface, two shells: the py_trees CollectionReaderAnnotator keeps copying the query, the core does not (query-context-extension). Camera pose rework (fork PR #22) out of scope: kinect_wo_tf needs no TF.'
