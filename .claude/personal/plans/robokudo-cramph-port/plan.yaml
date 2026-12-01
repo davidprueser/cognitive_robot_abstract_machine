@@ -66,19 +66,7 @@ items:
   recommended_model: sonnet
   depends_on:
   - cas-context-and-annotator-node
-  notes: 'CollectionReaderAnnotator becomes a node that observes UNKNOWN until a frame newer
-    than its own start arrives, then hands the filled CAS to PerceptionFrameContext.replace_perception_frame,
-    which numbers it and makes it current. This replaces the pipeline node refilling the CAS,
-    so no extra node is needed for a new frame. A frame may be captured anywhere in a statechart,
-    also midway; a new frame replaces the current one, as today. The shared reading core does
-    not copy the query into the new CAS; the py_trees shell keeps copying it until remove-py-trees
-    (see query-context-extension). Camera interfaces live in an extension of the RoboKudo
-    process; the node only names the camera. The demo''s kinect_wo_tf config needs no TF,
-    so the camera pose rework (fork PR #22, one pose source per camera config) stays out of
-    scope here. Shared core, two shells: the py_trees CollectionReaderAnnotator keeps working
-    on the same reading code.
-
-    '
+  notes: 'Fork PR #50. A camera reader node observes UNKNOWN until its camera delivers an unread frame, then hands the filled CAS to PerceptionFrameContext.replace_perception_frame. Camera interfaces live in a context extension; the node only names the camera. One reading core on CameraInterface, two shells: the py_trees CollectionReaderAnnotator keeps copying the query, the core does not (query-context-extension). Camera pose rework (fork PR #22) out of scope: kinect_wo_tf needs no TF.'
 - id: demo-annotator-nodes
   title: Port demo.py's annotators to native nodes
   track: demo-port
