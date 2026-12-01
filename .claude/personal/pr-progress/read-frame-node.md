@@ -1,12 +1,14 @@
 ## Plan
-- CameraInterface.read_new_frame: the shared reading core (fresh CAS or None)
-- CollectionReaderAnnotator reads through it, keeps copying the query
-- CameraContext extension holds camera interfaces by name; CameraReaderNode names its camera, observes UNKNOWN until an unread frame, then replace_perception_frame and succeeds
-- Tests with a mimic camera interface in test/robokudo_test/test_statechart; existing test_collection_reader.py stays green
+- CameraFrameReader (robokudo/io) is the shared reading core; CollectionReaderAnnotator and CameraReaderNode both read through it
+- CameraContext holds camera interfaces by name; CameraReaderNode observes UNKNOWN until an unread frame, then replace_perception_frame and succeeds
+- Only the py_trees shell carries the query (an acquired query still wins)
 
 ## Done
-- Branch read-frame-node on cas-context-and-annotator-node, draft fork PR #50, worktree ~/repos/cognitive_robot_abstract_machine_read_frame_node
-- Item notes shortened to the save limit; "newer than its start" read as "unread frame" (flagged in PR #50)
+- 500a66a4 on read-frame-node (draft fork PR #50, stacked on #47): core, shell, CameraContext, UnknownCamera, CameraReaderNode, 10 node tests + 2 shell tests
+- test_statechart 26 passed, stable over 5 runs; test_collection_reader + test_pipeline 23 passed; krrood format/check clean
+- Worktree ~/repos/cognitive_robot_abstract_machine_read_frame_node; random_events_lib built in place there for tests
+- Decisions recorded in PR #50: "newer than its start" read as "unread frame"; core is a reader class, not a CameraInterface method (py_trees tests mock CameraInterface by spec)
 
 ## Next
-- Write failing tests, then core, shell, extension, node
+- User review of PR #50; label new-feature (fork lacks the label)
+- robokudo-perception-executor returns CameraContext from default_context_extensions
