@@ -10,8 +10,8 @@
   executor returns from default_context_extensions, and the node that captures a frame makes a fresh CAS
   current. There is no pipeline node; frames may be captured anywhere in a statechart.
 - Every RoboKudo node subclasses PerceptionStatechartNode. An annotator writes only the CAS of its
-  start and may read context extensions it never changes.
-- An analysis engine or subtree is a composite node that builds its nodes in expand.
+  start and may read context extensions it never changes. An analysis engine or subtree is a
+  composite node that builds its nodes in expand.
 - World writes happen on the tick thread, never in a node's worker thread (CasADi is not
   thread-safe).
 - A ticking process never waits inside its tick for a thread or another process; remote and
