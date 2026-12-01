@@ -48,3 +48,21 @@ in a plan of their own.
   a statechart places one node wherever it captures a frame.
 - Open: whether a statechart ever needs several frames at once (before/after comparison);
   until then a new frame replaces the current one.
+
+## Parallel perception: a current frame per analysis engine
+
+Raised on 2026-12-01 in the review of fork PR #50 (`read-frame-node`); deferred by the user.
+
+- Case: an HSR statechart runs a RoboKudo engine on the head camera (`hsr_ros2`) and one on the
+  hand camera (`hsr_handcam`) in parallel. Since #47 a statechart has one current frame, so the
+  hand reader replaces it under the head engine's tick-thread annotators, which then annotate the
+  hand frame. Threaded annotators are safe (they keep the CAS of their start); run one after the
+  other, the engines work.
+- Option A, a current frame per camera: every annotator needs a camera name from its engine's
+  `expand`, and two parallel engines on the *same* camera still collide.
+- Option B (recommended in the review), a current frame per analysis-engine composite: a reader or
+  annotator uses the frame of its enclosing engine, whatever camera it reads; annotators stay
+  unchanged, as with today's py_trees `Pipeline` owning its CAS. Changes `PerceptionFrameContext`
+  and `PerceptionStatechartNode.cas` from #47 (cram2#1106) and partly reverses "no pipeline node".
+- Several cameras in one statechart, one after the other, need no change: `CameraContext` holds
+  the cameras by name.
