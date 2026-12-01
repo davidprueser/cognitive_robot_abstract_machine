@@ -9,6 +9,7 @@
 - PR #47 title and description updated to the new design; its example uses demo.py's annotators
 - 58d0c219 renames start_new_perception_frame to replace_perception_frame (user's choice: the method neither starts nor captures a frame)
 - 89c788b3 removes PerceptionControl (user's choice: it only did what Executor.default_context_extensions does); the test fixture adds PerceptionFrameContext to its context; 16 tests pass, stable over 5 runs; PR description updated
+- 1d48eaa7 answers review questions: AnnotatorNode states its contract (reads and writes nothing but the CAS) instead of PerceptionStatechartNode setting readers and world writers apart; annotate returns whether the annotation succeeded, nothing to annotate being a success (could_annotate renamed to succeeded / annotation_succeeds); 16 tests pass, stable over 5 runs
 
 ## Next
 - User review of PR #47; suggested label: new-feature
