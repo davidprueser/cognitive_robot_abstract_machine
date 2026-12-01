@@ -191,6 +191,11 @@ class PathPlanningNavigateAction(DrivesBase, SequentialAction):
     Where the robot should stand at the end of the path, with its base.
     """
 
+    obstacle_clearance: float = 0.0
+    """
+    How far the robot's base keeps from obstacles on top of its base radius.
+    """
+
     def create_steps(self) -> list[StatechartNode]:
         return [
             self.base_goal_type.moving_base_of(
@@ -290,7 +295,9 @@ class PathPlanningNavigateAction(DrivesBase, SequentialAction):
             target's.
         """
         base_pose = self.robot.root.global_pose
-        free_space = self._floor.navigable_space(robot=self.robot, margin=0.0)
+        free_space = self._floor.navigable_space(
+            robot=self.robot, margin=self.obstacle_clearance
+        )
         return free_space.path_from_to(
             Point2.from_pose(base_pose), Point2.from_pose(self.target)
         )
