@@ -1,7 +1,7 @@
 """
-The nodes of a RoboKudo statechart: the base class of every perception node, and
-annotators that work on the CAS of the current perception frame on the tick thread or in
-a thread of their own.
+The nodes of a RoboKudo statechart: the base class of every perception node, a camera
+reader that makes a new perception frame current, and annotators that work on the CAS of
+the current perception frame on the tick thread or in a thread of their own.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
 
 from robokudo.cas import CAS
+from robokudo.io.camera_frame_reader import CameraFrameReader
 from robokudo.statechart.perception_frame_context import PerceptionFrameContext
 
 # %% perception nodes
@@ -41,8 +42,8 @@ class PerceptionStatechartNode(StatechartNode):
     @property
     def perception_frame_context(self) -> PerceptionFrameContext:
         """
-        :return: The extension of this node's context that holds the current perception
-            frame.
+        :return: The extension of this node's context that holds the cameras and the
+            current perception frame.
         """
         return self.context.require_extension(extension_type=PerceptionFrameContext)
 
@@ -50,8 +51,47 @@ class PerceptionStatechartNode(StatechartNode):
     def cas(self) -> CAS:
         """
         :return: The CAS of the perception frame this node's statechart works on now.
+        :raises NoPerceptionFrameCaptured: If no frame was captured yet.
         """
         return self.perception_frame_context.cas
+
+
+# %% reading cameras
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
+    """
+    Reads a frame from the camera it names into a fresh CAS on the tick thread and makes
+    that the current perception frame.
+
+    It observes unknown until it read a frame, and succeeds once it made that frame
+    current.
+    """
+
+    camera_name: str
+    """
+    The name of the camera to read, as :class:`.PerceptionFrameContext` holds it.
+    """
+
+    def on_tick(self) -> ObservationStateValue:
+        """
+        Read a new frame from the camera and make it the current perception frame once
+        there is one.
+
+        :raises UnknownCamera: If the perception frame context holds no camera named
+            :attr:`camera_name`.
+        """
+        camera_interface = self.perception_frame_context.find_camera_interface(
+            camera_name=self.camera_name
+        )
+        cas = CameraFrameReader(camera_interface=camera_interface).read_new_frame(
+            world=self.context.world
+        )
+        if cas is None:
+            return ObservationStateValue.UNKNOWN
+        self.perception_frame_context.replace_perception_frame(cas=cas)
+        return ObservationStateValue.TRUE
 
 
 # %% annotators
