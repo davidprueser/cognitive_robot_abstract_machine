@@ -1,14 +1,14 @@
 ## Plan
 - CameraFrameReader (robokudo/io) is the shared reading core; CollectionReaderAnnotator and CameraReaderNode both read through it
-- CameraContext holds camera interfaces by name; CameraReaderNode observes UNKNOWN until an unread frame, then replace_perception_frame and succeeds
-- Only the py_trees shell carries the query (an acquired query still wins)
+- PerceptionFrameContext holds the cameras by name (required) and no frame until the first capture (NoPerceptionFrameCaptured); CameraContext removed
+- #50 carries that change to #47's PerceptionFrameContext so cram2#1106 stays unchanged
 
 ## Done
-- 500a66a4 on read-frame-node (draft fork PR #50, stacked on #47): core, shell, CameraContext, UnknownCamera, CameraReaderNode, 10 node tests + 2 shell tests
-- test_statechart 26 passed, stable over 5 runs; test_collection_reader + test_pipeline 23 passed; krrood format/check clean
-- Worktree ~/repos/cognitive_robot_abstract_machine_read_frame_node; random_events_lib built in place there for tests
-- Decisions recorded in PR #50: "newer than its start" read as "unread frame"; core is a reader class, not a CameraInterface method (py_trees tests mock CameraInterface by spec)
+- 500a66a4: core, shell, reader node, tests
+- 55ea3f97: cameras merged into PerceptionFrameContext, no initial frame; test_statechart 27 passed (5 runs), test_collection_reader + test_pipeline 23 passed, krrood format/check clean
+- Review decisions (2026-12-01): new CAS per frame stays; cameras stay named (HSR head then hand); parallel engines on one current frame recorded as future work
 
 ## Next
-- User review of PR #50; label new-feature (fork lacks the label)
-- robokudo-perception-executor returns CameraContext from default_context_extensions
+- Replies to the user's pending review on #50 (5 comments)
+- Open: name cameras by config registry_name (docstring only) or keep free names
+- Label new-feature (fork lacks it)
