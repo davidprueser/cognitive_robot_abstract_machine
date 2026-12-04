@@ -8,6 +8,6 @@
 - PR #53 description rewritten; cram2#1149 opened 2026-12-04 ready for review, label bug-fix, merges cleanly into cram2/main 3cb68b75d4
 
 ## Next
-- Once cram2#1146 merges: merge cram2/main into combined-texture-colours so #1149 shows only its own diff
+- Once cram2#1146 merges (cram2 uses merge commits), check #1149 shows only its own diff
 - Watch #1149 CI
 - File the trimesh issue (pack.multiply_factor multiplies by the factor in 0-255)
