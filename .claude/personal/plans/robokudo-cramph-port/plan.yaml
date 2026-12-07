@@ -103,7 +103,12 @@ items:
     cramph comes from the process configuration (standalone mode); fetching it from coraplex
     comes in the shared-statechart wave. Replaces RoboKudo.run for ported engines. Its default_context_extensions
     return a PerceptionFrameContext. Ask whether its per-tick catch-all (an approved exception)
-    survives or a failed node ends the cramph.
+    survives or a failed node ends the cramph. Decide the lifetime of PerceptionFrameContext
+    here: a fresh one per cramph drops the frames of finished pipelines with it, but the camera
+    interfaces (ROS subscribers) must outlive cramphs, so the executor hands the same cameras
+    to every new context. If one context is reused across cramphs instead, override
+    PerceptionFrameContext.cleanup to clear the frames (fork PR #50 review), since it keeps the
+    CAS of every pipeline that ever ran.
 
     '
 - id: visualization-executor-extension
