@@ -7,8 +7,11 @@
 - Annotator nodes are dataclasses configured by their own fields, built on main, independent of
   fork PR #18 and cram2#933.
 - The CAS never leaves RoboKudo's process: it lives in PerceptionFrameContext, which RoboKudo's
-  executor returns from default_context_extensions, and the node that captures a frame makes a fresh CAS
-  current. There is no pipeline node; frames may be captured anywhere in a statechart.
+  executor returns from default_context_extensions, one CAS per perception pipeline.
+- A PerceptionPipeline (a Sequence) reads exactly one camera, which it names, and is the anchor of
+  the nodes in it: they find it with find_upwards and work on its CAS. Each run starts without a
+  frame; its CameraReaderNode captures one. Several cameras are several pipelines (in a Sequence or
+  Parallel); nested pipelines are nodes with a frame of their own. Annotators never name a camera.
 - Every RoboKudo node subclasses PerceptionStatechartNode. An annotator writes only the CAS of its
   start and may read context extensions it never changes. An analysis engine or subtree is a
   composite node that builds its nodes in expand.
