@@ -108,7 +108,11 @@ items:
     interfaces (ROS subscribers) must outlive cramphs, so the executor hands the same cameras
     to every new context. If one context is reused across cramphs instead, override
     PerceptionFrameContext.cleanup to clear the frames (fork PR #50 review), since it keeps the
-    CAS of every pipeline that ever ran.
+    CAS of every pipeline that ever ran. Decide here too whether a camera read may block a
+    tick: CameraReaderNode reads on the tick thread, and ROS cameras wait up to
+    camera_pose_timeout (0.1 s) for TF per arriving frame, so a missing pose stalls every
+    node, as the py_trees collection reader does today. Alternatives: read with a zero TF
+    timeout and let the ticks retry, or make the reader a threaded node (fork PR #50 review).
 
     '
 - id: visualization-executor-extension
