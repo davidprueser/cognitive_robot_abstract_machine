@@ -1,12 +1,11 @@
 ## Plan
-- krrood_image Color: docstring states channels are sRGB; Color.from_linear_red_green_blue encodes linear colours (IEC 61966-2-1, constants in SRGBTransferFunction)
-- First user: PR #54 (usd-omniverse-materials) builds its flat USD colours with it after this merges
-- Fork PR #55 against davidprueser main (synced to cram2/main f62ede6f4e on 2026-12-08)
+- krrood_image Color docstring states its channels are sRGB (docstring only; user chose this over a Color constructor on 2026-12-08)
+- Linear colours are encoded where they are read, with trimesh's linear_to_srgb (PR #54 does so for USD)
+- Fork PR #55 against davidprueser main (synced to cram2/main f62ede6f4e on 2026-12-08), label maintenance
 
 ## Done
-- bad2622583 on srgb-color: 3 new tests in test/krrood_image_test/test_color_construction.py; test/krrood_image_test 359 passed; krrood format/check clean
-- Draft fork PR #55 opened; fork lacks the new-feature label, named to the user
+- f7e39ea478 on srgb-color drops the from_linear_red_green_blue constructor of bad2622583 (it duplicated trimesh's linear_to_srgb); test/krrood_image_test 356 passed; krrood format/check clean
+- PR #55 title, description and label updated
 
 ## Next
 - Review on the fork, then promote upstream
-- After merge: PR #54 merges main (adopts krrood_image Color renames) and its SurfaceShaderReader._read_color uses from_linear_red_green_blue; glass opacity keeps the linear glass_color
