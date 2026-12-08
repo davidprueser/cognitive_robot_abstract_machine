@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from colorsys import hsv_to_rgb, rgb_to_hsv
 from dataclasses import dataclass
-from enum import Enum, StrEnum
+from enum import StrEnum
 
 import numpy as np
 import webcolors
@@ -17,48 +17,6 @@ from krrood.patterns.classproperty import classproperty
 from krrood_image.exceptions import MalformedHexadecimalColor
 
 # %% colours
-
-
-class SRGBTransferFunction(float, Enum):
-    """
-    The constants of the sRGB transfer function of IEC 61966-2-1, which encodes a
-    channel's linear light into the value an 8 bit image or a screen stores.
-    """
-
-    LINEAR_SEGMENT_END = 0.0031308
-    """
-    The largest linear value the function encodes on its straight segment near black.
-    """
-
-    LINEAR_SEGMENT_SLOPE = 12.92
-    """
-    The slope of the straight segment.
-    """
-
-    GAMMA = 2.4
-    """
-    The exponent whose inverse the curved segment raises a linear value to.
-    """
-
-    CURVE_SCALE = 1.055
-    """
-    The factor on the curved segment.
-    """
-
-    CURVE_OFFSET = 0.055
-    """
-    The offset subtracted from the curved segment.
-    """
-
-    @classmethod
-    def encode(cls, *, linear_channel: float) -> float:
-        """
-        :param linear_channel: A channel value proportional to the light it stands for.
-        :return: The sRGB-encoded channel value.
-        """
-        if linear_channel <= cls.LINEAR_SEGMENT_END:
-            return linear_channel * cls.LINEAR_SEGMENT_SLOPE
-        return cls.CURVE_SCALE * linear_channel ** (1 / cls.GAMMA) - cls.CURVE_OFFSET
 
 
 @dataclass(unsafe_hash=True, kw_only=True)
@@ -202,21 +160,6 @@ class Color:
         color = cls(opacity=float(opacity))
         color.set_red_green_blue(red=red, green=green, blue=blue)
         return color
-
-    @classmethod
-    def from_linear_red_green_blue(
-        cls, *, red: float, green: float, blue: float, opacity: float = 1.0
-    ) -> Self:
-        """
-        Create a color from linear red, green and blue channels, which are proportional
-        to the light of each channel, as USD and MDL state colors.
-        """
-        return cls.from_red_green_blue(
-            red=SRGBTransferFunction.encode(linear_channel=red),
-            green=SRGBTransferFunction.encode(linear_channel=green),
-            blue=SRGBTransferFunction.encode(linear_channel=blue),
-            opacity=opacity,
-        )
 
     @classmethod
     def from_hexadecimal(

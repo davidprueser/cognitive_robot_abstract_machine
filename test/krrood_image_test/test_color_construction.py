@@ -85,34 +85,3 @@ def test_a_named_color_survives_json(named_color: NamedColor) -> None:
     A named color read back from JSON is the same member.
     """
     assert from_json(to_json(named_color)) is named_color
-
-
-# %% Construction from linear channels
-def test_from_linear_red_green_blue_encodes_each_channel_as_srgb() -> None:
-    """
-    Linear 0.5 is sRGB 0.735357; 0.002 lies on the straight segment near black, where
-    the encoding multiplies by 12.92.
-    """
-    color = Color.from_linear_red_green_blue(red=0.5, green=0.002, blue=1.0)
-
-    assert color.to_red_green_blue() == pytest.approx(
-        (0.735357, 0.02584, 1.0), abs=1e-6
-    )
-
-
-def test_from_linear_red_green_blue_keeps_black_black() -> None:
-    """
-    No light in any channel stays no light after encoding.
-    """
-    color = Color.from_linear_red_green_blue(red=0.0, green=0.0, blue=0.0)
-
-    assert color.to_red_green_blue() == (0.0, 0.0, 0.0)
-
-
-def test_from_linear_red_green_blue_keeps_the_opacity() -> None:
-    """
-    The opacity is no light intensity, so it is not encoded.
-    """
-    color = Color.from_linear_red_green_blue(red=0.5, green=0.5, blue=0.5, opacity=0.25)
-
-    assert color.opacity == 0.25
