@@ -19,8 +19,6 @@
   thread-safe).
 - A ticking process never waits inside its tick for a thread or another process; remote and
   threaded outcomes are latched values it reads.
-- Generic statechart behaviour (threaded nodes, ownership, proxies, transport) goes into cramph,
-  with ROS only as a soft dependency; perception goes into robokudo.
 - Rosbag tests run locally only, are skipped when the bag is absent, and stay on fork-only draft
   branches that are never promoted or stacked on; upstream tests use the stored CAS frames in
   robokudo_test_data.
