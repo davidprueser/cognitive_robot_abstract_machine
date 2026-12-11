@@ -1,13 +1,13 @@
 {
   "number": 56,
-  "read_at": "2026-12-11T11:17:07.758625Z",
+  "read_at": "2026-12-11T13:31:33.559415Z",
   "threads": {
     "4874103260": {
       "id": "PRRT_kwDOQycFws7CYL-r",
       "isResolved": false,
-      "isOutdated": false,
+      "isOutdated": true,
       "path": "domain_models/krrood_image/src/krrood_image/color.py",
-      "line": 170,
+      "line": null,
       "comments": [
         {
           "databaseId": 4874103260,
@@ -34,9 +34,9 @@
     "4874107716": {
       "id": "PRRT_kwDOQycFws7CYMoy",
       "isResolved": false,
-      "isOutdated": false,
+      "isOutdated": true,
       "path": "domain_models/krrood_image/src/krrood_image/color.py",
-      "line": 179,
+      "line": null,
       "comments": [
         {
           "databaseId": 4874107716,
@@ -63,9 +63,9 @@
     "4874108884": {
       "id": "PRRT_kwDOQycFws7CYMzW",
       "isResolved": false,
-      "isOutdated": false,
+      "isOutdated": true,
       "path": "domain_models/krrood_image/src/krrood_image/color.py",
-      "line": 188,
+      "line": null,
       "comments": [
         {
           "databaseId": 4874108884,
@@ -92,9 +92,9 @@
     "4874110098": {
       "id": "PRRT_kwDOQycFws7CYM_B",
       "isResolved": false,
-      "isOutdated": false,
+      "isOutdated": true,
       "path": "domain_models/krrood_image/src/krrood_image/color.py",
-      "line": 196,
+      "line": null,
       "comments": [
         {
           "databaseId": 4874110098,
@@ -121,9 +121,9 @@
     "4874145003": {
       "id": "PRRT_kwDOQycFws7CYSJ2",
       "isResolved": false,
-      "isOutdated": false,
+      "isOutdated": true,
       "path": "domain_models/krrood_image/src/krrood_image/color.py",
-      "line": 223,
+      "line": null,
       "comments": [
         {
           "databaseId": 4874145003,
