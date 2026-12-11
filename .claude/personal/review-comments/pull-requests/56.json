@@ -1,0 +1,209 @@
+{
+  "number": 56,
+  "read_at": "2026-12-11T11:17:07.758625Z",
+  "threads": {
+    "4874103260": {
+      "id": "PRRT_kwDOQycFws7CYL-r",
+      "isResolved": false,
+      "isOutdated": false,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": 170,
+      "comments": [
+        {
+          "databaseId": 4874103260,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "What is this constant?",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308",
+          "createdAt": "2026-12-10T14:43:43Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4874103260"
+        },
+        {
+          "databaseId": 4875166060,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "It is one of the four constants of the sRGB transfer function in IEC 61966-2-1: up to 0.0031308 a linear value is encoded on a straight line instead of the curve. The docstrings now name the standard and the part of the formula each constant is (d740e8ccbe).",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308",
+          "createdAt": "2026-12-10T15:55:46Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4875166060"
+        }
+      ]
+    },
+    "4874107716": {
+      "id": "PRRT_kwDOQycFws7CYMoy",
+      "isResolved": false,
+      "isOutdated": false,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": 179,
+      "comments": [
+        {
+          "databaseId": 4874107716,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "What is this constant",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92",
+          "createdAt": "2026-12-10T14:44:01Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4874107716"
+        },
+        {
+          "databaseId": 4875166382,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "The slope of that straight line: a linear value up to 0.0031308 is encoded as 12.92 times itself (IEC 61966-2-1). Docstring updated in d740e8ccbe.",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92",
+          "createdAt": "2026-12-10T15:55:48Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4875166382"
+        }
+      ]
+    },
+    "4874108884": {
+      "id": "PRRT_kwDOQycFws7CYMzW",
+      "isResolved": false,
+      "isOutdated": false,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": 188,
+      "comments": [
+        {
+          "databaseId": 4874108884,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "What is this constant",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92\n+\n+    @classproperty\n+    def srgb_curve_exponent(cls) -> float:\n+        \"\"\"\n+        The exponent of the sRGB curve, whose inverse encodes a linear value.\n+        \"\"\"\n+        return 2.4",
+          "createdAt": "2026-12-10T14:44:05Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4874108884"
+        },
+        {
+          "databaseId": 4875166715,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "The exponent of the curve: above 0.0031308 a linear value is encoded through its power of 1/2.4 (IEC 61966-2-1). Docstring updated in d740e8ccbe.",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92\n+\n+    @classproperty\n+    def srgb_curve_exponent(cls) -> float:\n+        \"\"\"\n+        The exponent of the sRGB curve, whose inverse encodes a linear value.\n+        \"\"\"\n+        return 2.4",
+          "createdAt": "2026-12-10T15:55:49Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4875166715"
+        }
+      ]
+    },
+    "4874110098": {
+      "id": "PRRT_kwDOQycFws7CYM_B",
+      "isResolved": false,
+      "isOutdated": false,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": 196,
+      "comments": [
+        {
+          "databaseId": 4874110098,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "What is this constant",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92\n+\n+    @classproperty\n+    def srgb_curve_exponent(cls) -> float:\n+        \"\"\"\n+        The exponent of the sRGB curve, whose inverse encodes a linear value.\n+        \"\"\"\n+        return 2.4\n+\n+    @classproperty\n+    def srgb_curve_offset(cls) -> float:\n+        \"\"\"\n+        The offset of the sRGB curve, which joins it to the straight line.\n+        \"\"\"\n+        return 0.055",
+          "createdAt": "2026-12-10T14:44:10Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4874110098"
+        },
+        {
+          "databaseId": 4875167079,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "The offset of the curve, 1.055 \u00b7 v^(1/2.4) \u2212 0.055, with which the curve meets the straight line at 0.0031308 (IEC 61966-2-1). Docstring updated in d740e8ccbe.",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92\n+\n+    @classproperty\n+    def srgb_curve_exponent(cls) -> float:\n+        \"\"\"\n+        The exponent of the sRGB curve, whose inverse encodes a linear value.\n+        \"\"\"\n+        return 2.4\n+\n+    @classproperty\n+    def srgb_curve_offset(cls) -> float:\n+        \"\"\"\n+        The offset of the sRGB curve, which joins it to the straight line.\n+        \"\"\"\n+        return 0.055",
+          "createdAt": "2026-12-10T15:55:51Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4875167079"
+        }
+      ]
+    },
+    "4874145003": {
+      "id": "PRRT_kwDOQycFws7CYSJ2",
+      "isResolved": false,
+      "isOutdated": false,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": 223,
+      "comments": [
+        {
+          "databaseId": 4874145003,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "So these functions just mirror the trimesh functionality? Should we mention it here?",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92\n+\n+    @classproperty\n+    def srgb_curve_exponent(cls) -> float:\n+        \"\"\"\n+        The exponent of the sRGB curve, whose inverse encodes a linear value.\n+        \"\"\"\n+        return 2.4\n+\n+    @classproperty\n+    def srgb_curve_offset(cls) -> float:\n+        \"\"\"\n+        The offset of the sRGB curve, which joins it to the straight line.\n+        \"\"\"\n+        return 0.055\n+\n+    @classmethod\n+    def _encode_srgb_channel(cls, *, linear: float) -> float:\n+        \"\"\"\n+        :param linear: A channel of linear light.\n+        :return: The channel encoded as sRGB.\n+        \"\"\"\n+        if linear <= cls.srgb_linear_segment_end:\n+            return cls.srgb_linear_segment_slope * linear\n+        return (1 + cls.srgb_curve_offset) * float(\n+            np.power(linear, 1 / cls.srgb_curve_exponent)\n+        ) - cls.srgb_curve_offset\n+\n+    @classmethod\n+    def _decode_srgb_channel(cls, *, encoded: float) -> float:\n+        \"\"\"\n+        :param encoded: A channel encoded as sRGB.\n+        :return: The channel as linear light.\n+        \"\"\"\n+        if encoded <= cls.srgb_linear_segment_end * cls.srgb_linear_segment_slope:\n+            return encoded / cls.srgb_linear_segment_slope\n+        return float(\n+            np.power(\n+                (encoded + cls.srgb_curve_offset) / (1 + cls.srgb_curve_offset),\n+                cls.srgb_curve_exponent,\n+            )\n+        )",
+          "createdAt": "2026-12-10T14:46:34Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4874145003"
+        },
+        {
+          "databaseId": 4875167543,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "Yes: both implement the same standard, and the results match trimesh's `linear_to_srgb` bit for bit. The docstrings now name the standard, IEC 61966-2-1, rather than trimesh, since the standard is what the code follows and `krrood_image` does not depend on trimesh (reusing trimesh here would add that dependency).",
+          "diffHunk": "@@ -161,6 +161,93 @@ def from_red_green_blue(\n         color.set_red_green_blue(red=red, green=green, blue=blue)\n         return color\n \n+    @classproperty\n+    def srgb_linear_segment_end(cls) -> float:\n+        \"\"\"\n+        The largest linear value the sRGB transfer function encodes along a straight\n+        line instead of its curve.\n+        \"\"\"\n+        return 0.0031308\n+\n+    @classproperty\n+    def srgb_linear_segment_slope(cls) -> float:\n+        \"\"\"\n+        The factor sRGB multiplies a linear value on its straight line by.\n+        \"\"\"\n+        return 12.92\n+\n+    @classproperty\n+    def srgb_curve_exponent(cls) -> float:\n+        \"\"\"\n+        The exponent of the sRGB curve, whose inverse encodes a linear value.\n+        \"\"\"\n+        return 2.4\n+\n+    @classproperty\n+    def srgb_curve_offset(cls) -> float:\n+        \"\"\"\n+        The offset of the sRGB curve, which joins it to the straight line.\n+        \"\"\"\n+        return 0.055\n+\n+    @classmethod\n+    def _encode_srgb_channel(cls, *, linear: float) -> float:\n+        \"\"\"\n+        :param linear: A channel of linear light.\n+        :return: The channel encoded as sRGB.\n+        \"\"\"\n+        if linear <= cls.srgb_linear_segment_end:\n+            return cls.srgb_linear_segment_slope * linear\n+        return (1 + cls.srgb_curve_offset) * float(\n+            np.power(linear, 1 / cls.srgb_curve_exponent)\n+        ) - cls.srgb_curve_offset\n+\n+    @classmethod\n+    def _decode_srgb_channel(cls, *, encoded: float) -> float:\n+        \"\"\"\n+        :param encoded: A channel encoded as sRGB.\n+        :return: The channel as linear light.\n+        \"\"\"\n+        if encoded <= cls.srgb_linear_segment_end * cls.srgb_linear_segment_slope:\n+            return encoded / cls.srgb_linear_segment_slope\n+        return float(\n+            np.power(\n+                (encoded + cls.srgb_curve_offset) / (1 + cls.srgb_curve_offset),\n+                cls.srgb_curve_exponent,\n+            )\n+        )",
+          "createdAt": "2026-12-10T15:55:53Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4875167543"
+        }
+      ]
+    },
+    "4874148442": {
+      "id": "PRRT_kwDOQycFws7CYSrK",
+      "isResolved": false,
+      "isOutdated": true,
+      "path": "semantic_digital_twin/src/semantic_digital_twin/adapters/usd/parser.py",
+      "line": null,
+      "comments": [
+        {
+          "databaseId": 4874148442,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "Why copy?",
+          "diffHunk": "@@ -460,11 +395,11 @@ class ShaderInputWithDefault(\n \n     def read(self, *, shader: UsdShade.Shader) -> InputValue:\n         \"\"\"\n-        :return: The value of the input on the shader, or :attr:`default`.\n+        :return: The value of the input on the shader, or a copy of :attr:`default`.\n         \"\"\"\n         usd_value = self.authored_value(shader=shader)\n         if usd_value is None:\n-            return self.default\n+            return copy(self.default)",
+          "createdAt": "2026-12-10T14:46:47Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4874148442"
+        },
+        {
+          "databaseId": 4875167879,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "No caller needed it: every reader derives its colour from the read value with `dataclasses.replace`, and the mesh copies the colour again when it is assigned. `read` now returns the shared default itself, and the docstring says so (f1810de094).",
+          "diffHunk": "@@ -460,11 +395,11 @@ class ShaderInputWithDefault(\n \n     def read(self, *, shader: UsdShade.Shader) -> InputValue:\n         \"\"\"\n-        :return: The value of the input on the shader, or :attr:`default`.\n+        :return: The value of the input on the shader, or a copy of :attr:`default`.\n         \"\"\"\n         usd_value = self.authored_value(shader=shader)\n         if usd_value is None:\n-            return self.default\n+            return copy(self.default)",
+          "createdAt": "2026-12-10T15:55:54Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4875167879"
+        }
+      ]
+    },
+    "4874159092": {
+      "id": "PRRT_kwDOQycFws7CYUPf",
+      "isResolved": false,
+      "isOutdated": true,
+      "path": "semantic_digital_twin/src/semantic_digital_twin/adapters/usd/parser.py",
+      "line": null,
+      "comments": [
+        {
+          "databaseId": 4874159092,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "is usd_value really Any or is it always a tuple(float, float, float)?",
+          "diffHunk": "@@ -476,13 +411,16 @@ def _convert_usd_value(self, *, usd_value: Any) -> InputValue:\n \n \n @dataclass(kw_only=True)\n-class ColorInput(ShaderInputWithDefault[LinearColor]):\n+class ColorInput(ShaderInputWithDefault[Color]):\n     \"\"\"\n-    A ``color3f`` input.\n+    A ``color3f`` input, whose red, green and blue light USD states linearly.\n     \"\"\"\n \n-    def _convert_usd_value(self, *, usd_value: Any) -> LinearColor:\n-        return LinearColor.from_usd_value(usd_value=usd_value)\n+    def _convert_usd_value(self, *, usd_value: Any) -> Color:",
+          "createdAt": "2026-12-10T14:47:28Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4874159092"
+        },
+        {
+          "databaseId": 4875168223,
+          "author": {
+            "login": "davidprueser"
+          },
+          "body": "Not `Any`: it is three floats for `color3f` (a `Gf.Vec3f`), two for `float2`, a float or a bool. `ShaderInputWithDefault` now binds that type as a second generic parameter, e.g. `ColorInput(ShaderInputWithDefault[Sequence[float], Color])`, so `_convert_usd_value` is typed per input without importing pxr (7afa027ee0).",
+          "diffHunk": "@@ -476,13 +411,16 @@ def _convert_usd_value(self, *, usd_value: Any) -> InputValue:\n \n \n @dataclass(kw_only=True)\n-class ColorInput(ShaderInputWithDefault[LinearColor]):\n+class ColorInput(ShaderInputWithDefault[Color]):\n     \"\"\"\n-    A ``color3f`` input.\n+    A ``color3f`` input, whose red, green and blue light USD states linearly.\n     \"\"\"\n \n-    def _convert_usd_value(self, *, usd_value: Any) -> LinearColor:\n-        return LinearColor.from_usd_value(usd_value=usd_value)\n+    def _convert_usd_value(self, *, usd_value: Any) -> Color:",
+          "createdAt": "2026-12-10T15:55:56Z",
+          "url": "https://github.com/davidprueser/cognitive_robot_abstract_machine/pull/56#discussion_r4875168223"
+        }
+      ]
+    }
+  }
+}
