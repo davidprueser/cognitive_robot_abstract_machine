@@ -25,75 +25,83 @@ logger = logging.getLogger(__name__)
 @dataclass(eq=False, repr=False, kw_only=True)
 class ThreadedNode(StatechartNode, ABC):
     """
-    Runs :meth:`run` in a daemon thread of its own every time it starts, and keeps what
-    it returned or raised for :meth:`on_tick`. The thread runs on when this node ends,
-    but the outcome of a run that a later start superseded is discarded.
+    Every time it starts, does the work :meth:`bind_work` returns in a daemon thread of
+    its own, and keeps what that returned or raised for :meth:`on_tick`. The thread runs
+    on when this node ends, but the outcome of work a later start superseded is
+    discarded.
 
-    .. warning:: What :meth:`run` calls is usually not serializable, so such a node only
+    .. warning:: The work :meth:`bind_work` returns is usually not serializable, so such a node only
         works in a locally ticked statechart.
     """
 
     _thread: threading.Thread | None = field(default=None, init=False, repr=False)
     """
-    The thread :meth:`run` runs in, from the start of this node on.
+    The thread the work of the latest start runs in, from the start of this node on.
     """
 
     _result: Any = field(default=None, init=False, repr=False)
     """
-    What :meth:`run` returned the last time it returned.
+    What the work of the latest start returned, once it returned.
     """
 
     _error: BaseException | None = field(default=None, init=False, repr=False)
     """
-    What :meth:`run` raised, if it raised.
+    What the work of the latest start raised, if it raised.
     """
 
     _start_count: int = field(default=0, init=False, repr=False)
     """
-    How often this node started; only the run of the latest start keeps its outcome.
+    How often this node started; only the work of the latest start keeps its outcome.
     """
 
     @abstractmethod
-    def run(self) -> Any:
+    def bind_work(self) -> Callable[[], Any]:
         """
-        The work this node does, in its own thread.
+        Called on the tick thread every time this node starts.
 
-        :return: The outcome :meth:`on_tick` observes.
+        :return: The work the thread of this start does, whose return value
+            :meth:`on_tick` observes. It reads nothing of this node that a later start
+            changes, since its thread may run only after that start: bind it now.
         """
 
     @property
     def has_finished(self) -> bool:
         """
-        :return: Whether :meth:`run` returned or raised since this node last started.
+        :return: Whether the work of the latest start returned or raised.
         """
         return self._thread is not None and not self._thread.is_alive()
 
     def on_start(self) -> None:
         """
-        Start :meth:`run` in a new thread, superseding any run of an earlier start.
+        Start the work :meth:`bind_work` returns in a new thread, superseding the work
+        of any earlier start.
         """
+        work = self.bind_work()
         self._result = None
         self._error = None
         self._start_count += 1
         self._thread = threading.Thread(
-            target=self._run_and_keep_outcome,
-            kwargs={"start_number": self._start_count},
+            target=self._do_work_and_keep_outcome,
+            kwargs={"work": work, "start_number": self._start_count},
             name=self.unique_name,
             daemon=True,
         )
         self._thread.start()
 
-    def _run_and_keep_outcome(self, *, start_number: int) -> None:
+    def _do_work_and_keep_outcome(
+        self, *, work: Callable[[], Any], start_number: int
+    ) -> None:
         """
-        Call :meth:`run` and keep what it returned or raised, unless this node started
-        again since.
+        Do `work` and keep what it returned or raised, unless this node started again
+        since.
 
-        :param start_number: Which start of this node the run belongs to.
+        :param work: The work :meth:`bind_work` returned for this start.
+        :param start_number: Which start of this node `work` belongs to.
         """
         result = None
         error = None
         try:
-            result = self.run()
+            result = work()
         except BaseException as raised:  # noqa: BLE001 - handed to the tick
             error = raised
         if start_number != self._start_count:
@@ -125,8 +133,8 @@ class FunctionCall(SucceedsOnObservingTrue, FailsOnObservingFalse, ThreadedNode)
     The exceptions that make this node fail rather than being raised out of the tick.
     """
 
-    def run(self) -> Any:
-        return self.function()
+    def bind_work(self) -> Callable[[], Any]:
+        return self.function
 
     def on_tick(self) -> ObservationStateValue:
         """
