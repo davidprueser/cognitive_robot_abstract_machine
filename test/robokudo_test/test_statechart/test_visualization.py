@@ -11,6 +11,7 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
 from typing_extensions import TYPE_CHECKING, Callable
 
@@ -20,7 +21,11 @@ from open3d.visualization.rendering import MaterialRecord
 from robokudo.annotators.outputs import AnnotatorOutputStruct
 from robokudo.cas import CAS, CASViews
 from robokudo.io.camera_interface import CameraInterface
-from robokudo.scripts.statechart_main import MainOption, parse_options
+from robokudo.scripts.statechart_main import (
+    MainOption,
+    create_perception_statechart,
+    parse_options,
+)
 from robokudo.statechart import nodes as statechart_nodes
 from robokudo.statechart.nodes import (
     AnnotatorNode,
@@ -29,11 +34,14 @@ from robokudo.statechart.nodes import (
     ThreadedAnnotatorInvocation,
     ThreadedAnnotatorNode,
 )
-from robokudo.statechart.runner import StatechartEngine, StatechartRunner
+from robokudo.statechart.analysis_engine import StatechartEngine
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import VisualizationExecutorExtension
 from robokudo.statechart.visual_nodes import RequestRedraw
 from robokudo.statechart.visualization import (
     AnnotatorVisualizationSnapshot,
     KeyInput,
+    PerceptionVisualizationContext,
 )
 from robokudo.vis import statechart_viewers
 from robokudo.vis.statechart_viewers import (
@@ -119,19 +127,58 @@ def create_visualization_test_engine() -> StatechartEngine:
 
 
 @pytest.fixture
-def runner() -> Iterator[StatechartRunner]:
+def engine() -> StatechartEngine:
     """
-    Build an isolated visualization chart without ROS camera input.
+    :return: The engine of :func:`create_visualization_test_engine`.
     """
-    world = World()
-    native = StatechartRunner(world=world, engine=create_visualization_test_engine())
+    return create_visualization_test_engine()
+
+
+@pytest.fixture
+def visualization() -> PerceptionVisualizationContext:
+    """
+    :return: The visualization context :func:`executor` publishes to.
+    """
+    return PerceptionVisualizationContext()
+
+
+@pytest.fixture
+def executor(
+    engine: StatechartEngine, visualization: PerceptionVisualizationContext
+) -> Iterator[PerceptionExecutor]:
+    """
+    An executor on an empty world whose pipelines read the cameras of :func:`engine` and
+    publish to :func:`visualization`; the test compiles its statechart.
+    """
+    native = PerceptionExecutor(
+        context=StatechartContext(world=World()),
+        cameras=engine.cameras,
+        extensions=[VisualizationExecutorExtension(visualization=visualization)],
+    )
     yield native
-    native.close()
+    if native.statechart is not None:
+        native.finish_run()
+
+
+def compile_continuous_statechart(
+    *, executor: PerceptionExecutor, engine: StatechartEngine
+) -> None:
+    """
+    Compile a statechart that runs the pipeline of `engine` again whenever it ended.
+    """
+    executor.compile(
+        statechart=create_perception_statechart(
+            context=executor.context, pipeline=engine.pipeline, once=False
+        )
+    )
 
 
 @pytest.fixture
 def desktop_viewers(
-    runner: StatechartRunner, node: Node, monkeypatch: pytest.MonkeyPatch
+    visualization: PerceptionVisualizationContext,
+    executor: PerceptionExecutor,
+    node: Node,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[StatechartViewers]:
     """
     Run the real viewer service and ROS publishers with mocked OpenCV windows.
@@ -140,93 +187,90 @@ def desktop_viewers(
         monkeypatch.setattr(statechart_viewers.cv2, operation, lambda *args: None)
     monkeypatch.setattr(statechart_viewers.cv2, "waitKeyEx", lambda duration: -1)
     viewers = StatechartViewers(
-        visualization=runner.visualization,
+        visualization=visualization,
         ros_images=RosImageOutputs(node=node),
         enable_open3d=False,
+        stop_requested=executor.stop_requested,
     )
     yield viewers
     viewers.close()
 
 
-def tick_to_publication(*, runner: StatechartRunner, run_number: int = 1) -> None:
+def tick_to_publication(
+    *,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
+    run_number: int = 1,
+) -> None:
     """
-    Advance the runner until one pipeline has published the requested run.
+    Tick the executor until one pipeline has published the requested run.
     """
     for _ in range(20):
-        runner.tick()
+        executor.tick()
         if any(
-            snapshot.run_number == run_number
-            for snapshot in runner.visualization.snapshots
+            snapshot.run_number == run_number for snapshot in visualization.snapshots
         ):
             return
-    pytest.fail("The runner did not publish the requested run.")
+    pytest.fail("The executor did not publish the requested run.")
 
 
 # %% Snapshot handoff
 
 
 def test_an_annotator_can_publish_visualization_through_its_base_class(
-    runner: StatechartRunner,
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
 ) -> None:
     """
     An ordinary annotator exposes its visualization under its inferred name.
     """
     annotator = DisplaysCameraImage()
-    runner.engine.pipeline.nodes[1:] = [annotator]
-    runner.start()
-    tick_to_publication(runner=runner)
+    engine.pipeline.nodes[1:] = [annotator]
+    compile_continuous_statechart(executor=executor, engine=engine)
+    tick_to_publication(executor=executor, visualization=visualization)
 
-    (snapshot,) = runner.visualization.snapshots
+    (snapshot,) = visualization.snapshots
     (visualization,) = snapshot.visualizations
     assert visualization.name == type(annotator).__name__
 
 
 @pytest.mark.parametrize("arguments", [[], [MainOption.CONTINUOUS]])
 def test_continuous_mode_remains_available_under_both_invocations(
-    runner: StatechartRunner, arguments: list[str]
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
+    arguments: list[str],
 ) -> None:
     """
     The CLI automatically starts a second pass without input.
     """
-    runner.continuous = parse_options(arguments=arguments).continuous
-    runner.start()
-    tick_to_publication(runner=runner, run_number=2)
+    executor.compile(
+        statechart=create_perception_statechart(
+            context=executor.context,
+            pipeline=engine.pipeline,
+            once=parse_options(arguments=arguments).once,
+        )
+    )
+    tick_to_publication(executor=executor, visualization=visualization, run_number=2)
 
-    (snapshot,) = runner.visualization.snapshots
+    (snapshot,) = visualization.snapshots
     assert snapshot.run_number == 2
 
 
-def test_manual_mode_waits_for_a_trigger_after_the_first_pass(
-    runner: StatechartRunner,
-) -> None:
-    """
-    Manual mode leaves the first result visible until the user reruns the entry.
-    """
-    runner.continuous = parse_options(arguments=[MainOption.MANUAL]).continuous
-    runner.start()
-    tick_to_publication(runner=runner)
-    (first,) = runner.visualization.snapshots
-
-    for _ in range(10):
-        runner.tick()
-
-    assert runner.visualization.snapshots == (first,)
-    assert runner.engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
-    runner.visualization.request_trigger(pipeline_view_name=first.pipeline_view_name)
-    tick_to_publication(runner=runner, run_number=2)
-
-
 def test_a_successful_pipeline_publishes_detached_outputs(
-    runner: StatechartRunner,
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
 ) -> None:
     """
     Changing working images or geometry cannot alter what is displayed.
     """
-    runner.start()
-    tick_to_publication(runner=runner)
-    (snapshot,) = runner.visualization.snapshots
+    compile_continuous_statechart(executor=executor, engine=engine)
+    tick_to_publication(executor=executor, visualization=visualization)
+    (snapshot,) = visualization.snapshots
     visualization, *_ = snapshot.visualizations
-    source = runner.engine.pipeline.nodes[1].get_annotator_output_struct()
+    source = engine.pipeline.nodes[1].get_annotator_output_struct()
     expected_pixels = source.image.copy()
     expected_points = np.asarray(source.geometries[0].points).copy()
 
@@ -267,47 +311,51 @@ def test_snapshot_preserves_material_and_detaches_mesh() -> None:
 
 
 def test_explicit_redraw_publishes_a_nested_pipeline_before_the_entry_finishes(
-    runner: StatechartRunner,
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
 ) -> None:
     """
     A nested pipeline can publish a preview while its own entry is still running.
     """
-    entry = runner.engine.pipeline
+    entry = engine.pipeline
     nested = create_visualization_test_engine().pipeline
     nested.nodes.extend([RequestRedraw(), SwitchSetByTheTest()])
     entry.nodes.append(nested)
-    runner.start()
+    compile_continuous_statechart(executor=executor, engine=engine)
 
-    tick_to_publication(runner=runner)
+    tick_to_publication(executor=executor, visualization=visualization)
 
-    (snapshot,) = runner.visualization.snapshots
-    names = runner.visualization.pipelines
+    (snapshot,) = visualization.snapshots
+    names = visualization.pipelines
     assert snapshot.pipeline_view_name == names[nested].pipeline_view_name
     assert names[nested].pipeline_view_name != names[entry].pipeline_view_name
     assert nested.life_cycle_state == LifeCycleValue.RUNNING
 
 
 def test_a_key_for_a_displayed_run_is_discarded_after_restart(
-    runner: StatechartRunner,
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
 ) -> None:
     """
     Events arriving from a previous snapshot do not reach the current annotator.
     """
-    runner.start()
-    tick_to_publication(runner=runner)
-    visualization = runner.visualization
+    compile_continuous_statechart(executor=executor, engine=engine)
+    tick_to_publication(executor=executor, visualization=visualization)
     (first,) = visualization.snapshots
-    stage = runner.engine.pipeline.nodes[1]
+    stage = engine.pipeline.nodes[1]
     previous_mode = stage.alternate_color
 
-    visualization.request_trigger(pipeline_view_name=first.pipeline_view_name)
-    tick_to_publication(runner=runner, run_number=first.run_number + 1)
+    tick_to_publication(
+        executor=executor, visualization=visualization, run_number=first.run_number + 1
+    )
     visualization.queue_input(
         snapshot=first,
         annotator_view_name=first.visualizations[0].annotator_view_name,
         event=KeyInput(key=ord("2")),
     )
-    runner.tick()
+    executor.tick()
 
     assert stage.alternate_color == previous_mode
 
@@ -386,7 +434,10 @@ class ReportsFrameNumber(ThreadedAnnotatorNode):
 
 
 def test_delayed_worker_keeps_its_original_cas_and_output(
-    runner: StatechartRunner, monkeypatch: pytest.MonkeyPatch
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
     A superseded worker can enter after restart without affecting publication.
@@ -408,29 +459,29 @@ def test_delayed_worker_keeps_its_original_cas_and_output(
         return thread
 
     monkeypatch.setattr(statechart_nodes, "Thread", defer_thread)
-    pipeline = runner.engine.pipeline
+    pipeline = engine.pipeline
     stage = ReportsFrameNumber()
     pipeline.nodes[1:] = [stage]
-    runner.start()
+    compile_continuous_statechart(executor=executor, engine=engine)
     for _ in range(20):
-        runner.tick()
+        executor.tick()
         if threads:
             break
     first_frame = pipeline.cas
 
-    runner.statechart.request_reset(node=pipeline)
+    executor.statechart.request_reset(node=pipeline)
     for _ in range(20):
-        runner.tick()
+        executor.tick()
         if len(threads) == 2:
             break
     second_frame = pipeline.cas
     earlier, later = threads
     later.complete()
     earlier.complete()
-    tick_to_publication(runner=runner, run_number=2)
+    tick_to_publication(executor=executor, visualization=visualization, run_number=2)
 
     assert stage.frames == [second_frame, first_frame]
-    (snapshot,) = runner.visualization.snapshots
+    (snapshot,) = visualization.snapshots
     np.testing.assert_array_equal(
         snapshot.visualizations[0].image,
         np.full((2, 2), second_frame.cas_id, dtype=np.uint8),
@@ -441,7 +492,9 @@ def test_delayed_worker_keeps_its_original_cas_and_output(
 
 
 def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
-    runner: StatechartRunner,
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
     desktop_viewers: StatechartViewers,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -456,43 +509,46 @@ def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
     monkeypatch.setattr(statechart_viewers, "Application", Mock())
     monkeypatch.setattr(desktop_viewers.ros_images, "publish", publish_image)
     desktop_viewers.enable_open3d = True
-    runner.start()
-    pipeline_name = runner.visualization.pipelines[
-        runner.engine.pipeline
-    ].pipeline_view_name
+    compile_continuous_statechart(executor=executor, engine=engine)
+    pipeline_name = visualization.pipelines[engine.pipeline].pipeline_view_name
     window_title = f"RoboKudo/{pipeline_name}"
 
     desktop_viewers.pump()
 
-    assert runner.visualization.snapshots == ()
+    assert visualization.snapshots == ()
     open_image_window.assert_called_once_with(window_title)
     open_geometry_window.assert_called_once_with(f"{window_title}_3D")
     publish_image.assert_not_called()
 
-    tick_to_publication(runner=runner)
+    tick_to_publication(executor=executor, visualization=visualization)
     desktop_viewers.pump()
 
     assert open_image_window.call_count == open_geometry_window.call_count == 1
     assert publish_image.call_count == 1 + len(
-        runner.visualization.snapshots[0].visualizations
+        visualization.snapshots[0].visualizations
     )
 
 
 def test_selection_follows_the_annotator_across_publications(
-    runner: StatechartRunner,
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
 ) -> None:
     """
     A viewer keeps the selected annotator when the same pipeline publishes again.
     """
-    runner.start()
-    tick_to_publication(runner=runner)
-    (snapshot,) = runner.visualization.snapshots
+    compile_continuous_statechart(executor=executor, engine=engine)
+    tick_to_publication(executor=executor, visualization=visualization)
+    (snapshot,) = visualization.snapshots
     view = PipelineView(snapshot=snapshot)
     view.select_relative_annotator(offset=1)
     assert view.selected_visualization is snapshot.visualizations[1]
-    runner.visualization.request_trigger(pipeline_view_name=snapshot.pipeline_view_name)
-    tick_to_publication(runner=runner, run_number=snapshot.run_number + 1)
-    (next_snapshot,) = runner.visualization.snapshots
+    tick_to_publication(
+        executor=executor,
+        visualization=visualization,
+        run_number=snapshot.run_number + 1,
+    )
+    (next_snapshot,) = visualization.snapshots
 
     view.update_snapshot(snapshot=next_snapshot)
 
@@ -500,14 +556,18 @@ def test_selection_follows_the_annotator_across_publications(
 
 
 def test_viewer_publishes_selected_and_raw_ros_image_topics(
-    runner: StatechartRunner, node: Node, desktop_viewers: StatechartViewers
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
+    node: Node,
+    desktop_viewers: StatechartViewers,
 ) -> None:
     """
     The actual ROS publishers expose both views without requiring a display.
     """
-    runner.start()
-    tick_to_publication(runner=runner)
-    (snapshot,) = runner.visualization.snapshots
+    compile_continuous_statechart(executor=executor, engine=engine)
+    tick_to_publication(executor=executor, visualization=visualization)
+    (snapshot,) = visualization.snapshots
     expected_topics = {f"/{snapshot.pipeline_view_name}/output_image"} | {
         f"/{snapshot.pipeline_view_name}/{visualization.annotator_view_name}/output_image"
         for visualization in snapshot.visualizations
@@ -523,29 +583,51 @@ def test_viewer_publishes_selected_and_raw_ros_image_topics(
 
 
 def test_key_is_delivered_to_the_annotator_in_the_focused_pipeline(
-    runner: StatechartRunner,
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    visualization: PerceptionVisualizationContext,
     desktop_viewers: StatechartViewers,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
     An annotator key from one window does not reach a same-named annotator elsewhere.
     """
-    entry = runner.engine.pipeline
+    entry = engine.pipeline
     nested = create_visualization_test_engine().pipeline
     entry.nodes.append(nested)
-    runner.start()
+    compile_continuous_statechart(executor=executor, engine=engine)
     for _ in range(20):
-        runner.tick()
+        executor.tick()
         if entry.life_cycle_state.is_terminal:
             break
-    owned_output = runner.visualization.pipelines[nested]
+    owned_output = visualization.pipelines[nested]
     desktop_viewers.window_focus = lambda: f"RoboKudo/{owned_output.pipeline_view_name}"
     monkeypatch.setattr(statechart_viewers.cv2, "waitKeyEx", lambda duration: ord("2"))
 
     desktop_viewers.pump()
-    runner.tick()
+    executor.tick()
 
     assert (entry.nodes[1].alternate_color, nested.nodes[1].alternate_color) == (
         False,
         True,
     )
+
+
+def test_escape_in_a_viewer_ends_the_execution(
+    engine: StatechartEngine,
+    executor: PerceptionExecutor,
+    desktop_viewers: StatechartViewers,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Escape in the window of a statechart that never ends makes the executor return.
+    """
+    escape = 27
+    monkeypatch.setattr(statechart_viewers.cv2, "waitKeyEx", lambda duration: escape)
+    desktop_viewers.window_focus = lambda: None
+    executor.extensions.append(desktop_viewers)
+    compile_continuous_statechart(executor=executor, engine=engine)
+
+    executor.execute()
+
+    assert executor.stop_requested.is_set()

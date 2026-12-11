@@ -11,6 +11,7 @@ from sys import maxsize
 
 import numpy as np
 import pytest
+from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
 from py_trees.common import Status
 from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
@@ -23,7 +24,10 @@ from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
-from robokudo.statechart.runner import StatechartRunner
+from robokudo.scripts.statechart_main import create_perception_statechart
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import VisualizationExecutorExtension
+from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.types.annotation import Plane
 from robokudo.types.scene import ObjectHypothesis
 
@@ -33,23 +37,48 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from rclpy.node import Node
+    from semantic_digital_twin.world import World
 
     from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
+    from robokudo.statechart.analysis_engine import StatechartEngine
 
 # %% Recorded input parity
 
 
-def finish_native_pass(*, runner: StatechartRunner) -> bool:
+def compile_one_pass(
+    *,
+    world: World,
+    engine: StatechartEngine,
+    visualization: PerceptionVisualizationContext,
+) -> PerceptionExecutor:
     """
-    Keep stepping the runner while the frame's worker stages finish.
+    :return: An executor that compiled a statechart running the pipeline of `engine`
+        on one frame of its cameras, publishing to `visualization`.
+    """
+    executor = PerceptionExecutor(
+        context=StatechartContext(world=world),
+        cameras=engine.cameras,
+        extensions=[VisualizationExecutorExtension(visualization=visualization)],
+    )
+    executor.compile(
+        statechart=create_perception_statechart(
+            context=executor.context, pipeline=engine.pipeline, once=True
+        )
+    )
+    return executor
+
+
+def finish_native_pass(*, executor: PerceptionExecutor) -> bool:
+    """
+    Keep ticking the executor while the frame's worker stages finish.
     """
 
     def has_outcome() -> bool:
         """
-        Advance the runner and check its entry pipeline's outcome.
+        Tick the executor and check whether its statechart ended.
         """
-        runner.tick()
-        return runner.engine.pipeline.life_cycle_state.is_terminal
+        executor.tick()
+        return executor.statechart.is_ended()
 
     return wait_until(
         has_outcome, timeout=timedelta(seconds=15), poll_interval=timedelta(0)
@@ -113,16 +142,14 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
     engine.cameras[engine.pipeline.camera_name] = RGBDFileReaderInterface(
         camera_configuration=configuration
     )
-    runner = StatechartRunner(
-        world=world, engine=engine, continuous=False, tick_rate=30
-    )
-    runner.start()
+    visualization = PerceptionVisualizationContext()
+    executor = compile_one_pass(world=world, engine=engine, visualization=visualization)
 
     try:
-        assert finish_native_pass(runner=runner)
+        assert finish_native_pass(executor=executor)
         assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
         acquisition_view, crop_view, plane_view, clustering_view = (
-            runner.visualization.snapshots[0].visualizations
+            visualization.snapshots[0].visualizations
         )
         expected_cloud = frame.get(view_name=CASViews.CLOUD)
         (cropped_cloud,) = crop_view.geometries
@@ -181,7 +208,7 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
                 expected_belief.root.parent_connection.origin.to_np(),
             )
     finally:
-        runner.close()
+        executor.finish_run()
 
 
 def test_world_update_does_not_run_when_clustering_fails(
@@ -200,15 +227,13 @@ def test_world_update_does_not_run_when_clustering_fails(
             static_camera_transform_enabled=True,
         )
     )
-    runner = StatechartRunner(
-        world=world, engine=engine, continuous=False, tick_rate=30
-    )
-    runner.start()
+    visualization = PerceptionVisualizationContext()
+    executor = compile_one_pass(world=world, engine=engine, visualization=visualization)
 
     try:
-        assert finish_native_pass(runner=runner)
+        assert finish_native_pass(executor=executor)
         assert engine.pipeline.life_cycle_state == LifeCycleValue.FAILED
         assert clustering.life_cycle_state == LifeCycleValue.FAILED
         assert world_update.life_cycle_state == LifeCycleValue.NOT_STARTED
     finally:
-        runner.close()
+        executor.finish_run()

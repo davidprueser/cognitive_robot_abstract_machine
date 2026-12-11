@@ -13,9 +13,11 @@ import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import partial
+from threading import Event
 
 import cv2
 import numpy as np
+from cramph.executor import TickingExecutorExtension
 from krrood.patterns.called_positionally import called_positionally
 from open3d.visualization.gui import Application
 from sensor_msgs.msg import Image
@@ -32,6 +34,7 @@ from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from robokudo.vis.o3d_visualizer import Viewer3D
 
 if TYPE_CHECKING:
+    from cramph.executor import Executor, StatechartExecutor
     from numpy.typing import NDArray
     from rclpy.node import Node
     from rclpy.publisher import Publisher
@@ -201,9 +204,10 @@ class RosImageOutputs:
 
 
 @dataclass(kw_only=True)
-class StatechartViewers:
+class StatechartViewers(TickingExecutorExtension):
     """
-    Show committed output and pump desktop events on the process main thread.
+    Show committed output and pump desktop events on the thread that ticks the
+    statechart, which has to be the process main thread.
     """
 
     visualization: PerceptionVisualizationContext
@@ -226,9 +230,10 @@ class StatechartViewers:
     Looks up the focused window for keyboard navigation.
     """
 
-    stop_requested: bool = field(default=False, init=False)
+    stop_requested: Event = field(default_factory=Event)
     """
-    Whether a desktop viewer requested process termination.
+    Set once a desktop viewer asks to end the process, by Escape or by closing its
+    Open3D windows.
     """
 
     _views: dict[str, PipelineView] = field(default_factory=dict, init=False)
@@ -259,6 +264,24 @@ class StatechartViewers:
 
     A waiting view stores None.
     """
+
+    def after_compile(self, *, executor: Executor) -> None:
+        """
+        Open the windows of the compiled pipelines before their first frame.
+        """
+        self.pump()
+
+    def after_tick(self, *, executor: StatechartExecutor) -> None:
+        """
+        Show what the tick published and process the input that arrived meanwhile.
+        """
+        self.pump()
+
+    def after_run(self, *, executor: Executor) -> None:
+        """
+        Close every window once the run stopped.
+        """
+        self.close()
 
     def pump(self) -> None:
         """
@@ -297,7 +320,7 @@ class StatechartViewers:
                 )
         self.ros_images.retain_topics(topics=active_topics)
         if self._geometry_viewers and not Application.instance.run_one_tick():
-            self.stop_requested = True
+            self.stop_requested.set()
         if self._windows:
             self._poll_keyboard()
 
@@ -428,7 +451,7 @@ class StatechartViewers:
         Apply viewer controls or queue the remaining key for the annotator.
         """
         if key == 27:
-            self.stop_requested = True
+            self.stop_requested.set()
             return
         if key in (81, 65361, 2424832, ord("p"), ord("j")):
             view.select_relative_annotator(offset=-1)
@@ -436,10 +459,6 @@ class StatechartViewers:
         if key in (83, 65363, 2555904, ord("n"), ord("k")):
             view.select_relative_annotator(offset=1)
             return
-        if key == ord(" "):
-            self.visualization.request_trigger(
-                pipeline_view_name=view.pipeline_view_name
-            )
         self._queue_input(view=view, event=KeyInput(key=key))
 
     @called_positionally
