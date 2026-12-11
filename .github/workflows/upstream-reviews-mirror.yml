@@ -22,8 +22,8 @@ permissions:
 jobs:
   mirror:
     if: ${{ !github.event.deleted }}
-    uses: KAOS-repositories/basstler/.github/workflows/upstream-reviews-mirror.yml@v6.1.1
+    uses: KAOS-repositories/basstler/.github/workflows/upstream-reviews-mirror.yml@v6.1.0
     with:
-      basstler_branch_or_tag: v6.1.1
+      basstler_branch_or_tag: v6.1.0
     secrets:
       upstream_read_token: ${{ secrets.BASSTLER_UPSTREAM_READ_TOKEN }}
