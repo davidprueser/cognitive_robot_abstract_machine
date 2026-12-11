@@ -35,7 +35,7 @@ Things to note:
   symlink-install installations are recommended if you want to develop extra RoboKudo ROS2 packages and want to change
   code (e.g. Analysis Engines, World Descriptors) without rebuilding.
 
-### Native statechart runner
+### Native statechart executor
 
 With the ROS workspace sourced, launch the RGB-D demo with:
 
@@ -46,8 +46,7 @@ python -m robokudo.scripts.statechart_main
 The demo listens to the same Kinect topics as `demo.py` and processes frames
 continuously by default. In the OpenCV window, use Left and Right (or `p` and
 `n`) to choose between the annotators, and Escape to quit.
-Use `_manual` to process one frame and then press Space for each new
-run. Use `_no3d` for OpenCV and ROS images only, or `_headless _once` to run a
+Use `_no3d` for OpenCV and ROS images only, or `_headless _once` to run a
 single pass without opening viewers. `_graph` opens the live statechart graph.
 
 Native engines expose an `AnalysisEngine` subclass of `StatechartAnalysisEngine`
@@ -57,7 +56,7 @@ in their package's `descriptors/analysis_engines` directory. Use `_ae` and
 `get_annotator_output_struct()`. `RequestRedraw` publishes a preview before
 the pipeline ends.
 
-Once the runner logs its camera subscriptions, replay the bag in another terminal
+Once the executor logs its camera subscriptions, replay the bag in another terminal
 with the same ROS environment:
 
 ```bash

@@ -9,7 +9,7 @@ from __future__ import annotations
 # %% Imports
 import pytest
 from cramph.context import StatechartContext
-from cramph.executor import StatechartExecutor
+from robokudo.statechart.executor import PerceptionExecutor
 from robokudo.statechart.perception_context import PerceptionContext
 from semantic_digital_twin.world import World
 
@@ -43,27 +43,23 @@ def second_camera_of_the_test() -> CameraDeliveringFramesOfTheTest:
 def statechart_executor(
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
     second_camera_of_the_test: CameraDeliveringFramesOfTheTest,
-) -> StatechartExecutor:
+) -> PerceptionExecutor:
     """
-    :return: An executor ticking statecharts in a context on an empty world that holds
-        a :class:`.PerceptionContext` with :func:`camera_of_the_test` and
-        :func:`second_camera_of_the_test` and no CAS.
+    :return: An executor ticking statecharts on an empty world whose pipelines read
+        :func:`camera_of_the_test` and :func:`second_camera_of_the_test`.
     """
-    context = StatechartContext(world=World())
-    context.add_extension(
-        extension=PerceptionContext(
-            camera_interfaces={
-                CameraName.CAMERA_OF_THE_TEST: camera_of_the_test,
-                CameraName.SECOND_CAMERA_OF_THE_TEST: second_camera_of_the_test,
-            }
-        )
+    return PerceptionExecutor(
+        context=StatechartContext(world=World()),
+        cameras={
+            CameraName.CAMERA_OF_THE_TEST: camera_of_the_test,
+            CameraName.SECOND_CAMERA_OF_THE_TEST: second_camera_of_the_test,
+        },
     )
-    return StatechartExecutor(context=context)
 
 
 @pytest.fixture()
 def perception_context(
-    statechart_executor: StatechartExecutor,
+    statechart_executor: PerceptionExecutor,
 ) -> PerceptionContext:
     """
     :return: The perception context of :func:`statechart_executor`'s context.
