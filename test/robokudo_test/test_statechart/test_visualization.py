@@ -6,13 +6,14 @@ from __future__ import annotations
 
 # %% Imports
 
+import threading
 from dataclasses import dataclass, field
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
 from cramph.data_types import LifeCycleValue
-from typing_extensions import TYPE_CHECKING, Callable
+from typing_extensions import TYPE_CHECKING
 
 from open3d.geometry import PointCloud, TriangleMesh
 from open3d.utility import Vector3dVector
@@ -21,12 +22,11 @@ from robokudo.annotators.outputs import AnnotatorOutputStruct
 from robokudo.cas import CAS, CASViews
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.scripts.statechart_main import MainOption, parse_options
-from robokudo.statechart import nodes as statechart_nodes
 from robokudo.statechart.nodes import (
     AnnotatorNode,
+    AnnotatorVisualizationBuffer,
     CameraReaderNode,
     PerceptionPipeline,
-    ThreadedAnnotatorInvocation,
     ThreadedAnnotatorNode,
 )
 from robokudo.statechart.runner import StatechartEngine, StatechartRunner
@@ -43,6 +43,7 @@ from robokudo.vis.statechart_viewers import (
 )
 from semantic_digital_twin.world import World
 
+from ...cramph_test.dataset.thread_mimics import ThreadsHeldByTheTest
 from ..dataset.camera_mimics import CameraName
 from ._annotator_mimics import SwitchSetByTheTest
 
@@ -87,8 +88,18 @@ class DisplaysCameraImage(AnnotatorNode):
     Whether a keyboard event selected the alternate color order.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
-        output = self.get_annotator_output_struct()
+    visualization_buffers: list[AnnotatorVisualizationBuffer] = field(
+        default_factory=list
+    )
+    """
+    The visualization buffer of every annotation, in order.
+    """
+
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
+        self.visualization_buffers.append(visualization_buffer)
+        output = visualization_buffer.get_or_create_output()
         image = cas.get(view_name=CASViews.COLOR_IMAGE)
         output.set_image(img=image[:, :, ::-1] if self.alternate_color else image)
         cloud = PointCloud()
@@ -226,7 +237,7 @@ def test_a_successful_pipeline_publishes_detached_outputs(
     tick_to_publication(runner=runner)
     (snapshot,) = runner.visualization.snapshots
     visualization, *_ = snapshot.visualizations
-    source = runner.engine.pipeline.nodes[1].get_annotator_output_struct()
+    source = runner.engine.pipeline.nodes[1].visualization_buffers[-1].output
     expected_pixels = source.image.copy()
     expected_points = np.asarray(source.geometries[0].points).copy()
 
@@ -315,57 +326,6 @@ def test_a_key_for_a_displayed_run_is_discarded_after_restart(
 # %% Worker handoff
 
 
-@dataclass(kw_only=True)
-class DeferredThread:
-    """
-    Let the test choose when work passes from the daemon thread into its annotator.
-    """
-
-    target: Callable[..., None]
-    """
-    The work captured at launch.
-    """
-
-    kwargs: dict[str, ThreadedAnnotatorInvocation]
-    """
-    The invocation passed to the thread at launch.
-    """
-
-    name: str
-    """
-    The name assigned to the thread.
-    """
-
-    daemon: bool
-    """
-    Whether this worker leaves process shutdown to the main thread.
-    """
-
-    running: bool = field(default=False, init=False)
-    """
-    Whether this simulated thread has started and still has work to do.
-    """
-
-    def start(self) -> None:
-        """
-        Hold the thread before it enters the annotator.
-        """
-        self.running = True
-
-    def is_alive(self) -> bool:
-        """
-        Report whether this thread is waiting to run its target.
-        """
-        return self.running
-
-    def complete(self) -> None:
-        """
-        Finish this invocation in the order chosen by the test.
-        """
-        self.target(**self.kwargs)
-        self.running = False
-
-
 @dataclass(eq=False, repr=False, kw_only=True)
 class ReportsFrameNumber(ThreadedAnnotatorNode):
     """
@@ -377,9 +337,11 @@ class ReportsFrameNumber(ThreadedAnnotatorNode):
     CAS instances this stage received across invocations.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         self.frames.append(cas)
-        self.get_annotator_output_struct().set_image(
+        visualization_buffer.get_or_create_output().set_image(
             img=np.full((2, 2), cas.cas_id, dtype=np.uint8)
         )
         return True
@@ -391,42 +353,26 @@ def test_delayed_worker_keeps_its_original_cas_and_output(
     """
     A superseded worker can enter after restart without affecting publication.
     """
-    threads: list[DeferredThread] = []
-
-    def defer_thread(
-        *,
-        target: Callable[..., None],
-        kwargs: dict[str, ThreadedAnnotatorInvocation],
-        name: str,
-        daemon: bool,
-    ) -> DeferredThread:
-        """
-        Capture a worker before allowing its annotator to run.
-        """
-        thread = DeferredThread(target=target, kwargs=kwargs, name=name, daemon=daemon)
-        threads.append(thread)
-        return thread
-
-    monkeypatch.setattr(statechart_nodes, "Thread", defer_thread)
+    threads = ThreadsHeldByTheTest()
+    monkeypatch.setattr(threading, "Thread", threads.create_thread)
     pipeline = runner.engine.pipeline
     stage = ReportsFrameNumber()
     pipeline.nodes[1:] = [stage]
     runner.start()
     for _ in range(20):
         runner.tick()
-        if threads:
+        if threads.threads:
             break
     first_frame = pipeline.cas
 
     runner.statechart.request_reset(node=pipeline)
     for _ in range(20):
         runner.tick()
-        if len(threads) == 2:
+        if len(threads.threads) == 2:
             break
     second_frame = pipeline.cas
-    earlier, later = threads
-    later.complete()
-    earlier.complete()
+    threads.run_thread_to_end(thread_number=1)
+    threads.run_thread_to_end(thread_number=0)
     tick_to_publication(runner=runner, run_number=2)
 
     assert stage.frames == [second_frame, first_frame]
