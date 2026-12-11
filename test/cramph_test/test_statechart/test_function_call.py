@@ -20,6 +20,8 @@ from cramph.node import EndStatechart, EndedByOwner, StatechartNode
 from cramph.statechart import Statechart
 from cramph.threaded_nodes import FunctionCall
 
+from ..dataset.thread_mimics import ThreadsHeldByTheTest
+
 
 # %% errors the called functions raise
 
@@ -279,3 +281,33 @@ def test_the_outcome_of_a_superseded_call_is_discarded(
     )
 
     assert function_call.life_cycle_state == LifeCycleValue.SUCCEEDED
+
+
+# %% work bound at the start
+
+
+def test_a_thread_does_the_work_bound_when_its_node_started(
+    statechart_executor: StatechartExecutor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A thread that runs only after its node changed does the work the node bound when it
+    started.
+    """
+    threads = ThreadsHeldByTheTest()
+    monkeypatch.setattr(threading, "Thread", threads.create_thread)
+    bound_function_called = threading.Event()
+    later_function_called = threading.Event()
+    function_call = FunctionCall(function=bound_function_called.set)
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=function_call)
+    statechart_executor.compile(statechart=statechart)
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: len(threads.threads) == 1,
+    )
+    function_call.function = later_function_called.set
+
+    threads.run_thread_to_end(thread_number=0)
+
+    assert bound_function_called.is_set()
+    assert not later_function_called.is_set()

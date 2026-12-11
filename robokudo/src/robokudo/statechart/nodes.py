@@ -9,7 +9,8 @@ from __future__ import annotations
 
 # %% Imports
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import partial
 
 from cramph.composites import ControlStructureNodeRunningItsChildrenInTurn, Sequence
 from cramph.context import ContextExtension
@@ -17,7 +18,7 @@ from cramph.data_types import ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
-from typing_extensions import TYPE_CHECKING
+from typing_extensions import TYPE_CHECKING, Callable
 
 from robokudo.cas import CAS
 from robokudo.io.frame_not_read import FrameNotRead
@@ -267,21 +268,8 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
     which a later CAS of its pipeline replaced, and its outcome is discarded.
     """
 
-    _started_cas: CAS | None = field(default=None, init=False, repr=False)
-    """
-    The CAS of this node's pipeline when this node last started.
-    """
-
-    def on_start(self) -> None:
-        """
-        Take the CAS of this node's pipeline, then start :meth:`run`, see
-        :meth:`~cramph.threaded_nodes.ThreadedNode.on_start`.
-        """
-        self._started_cas = self.cas
-        super().on_start()
-
-    def run(self) -> bool:
-        return self.annotate(cas=self._started_cas)
+    def bind_work(self) -> Callable[[], bool]:
+        return partial(self.annotate, cas=self.cas)
 
     def on_tick(self) -> ObservationStateValue:
         """
