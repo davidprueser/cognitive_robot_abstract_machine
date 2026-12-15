@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 from dataclasses import dataclass
+from sys import maxsize
 
+from cramph.exceptions import TickLimitReachedError
 from cramph.executor import StatechartExecutor
 from typing_extensions import TYPE_CHECKING
 
@@ -66,11 +68,23 @@ class PerceptionExecutor(StatechartExecutor):
     def execute(self) -> None:
         """
         Differs from :meth:`~cramph.executor.StatechartExecutor.execute` in ticking
-        without a tick limit, and in also returning once :attr:`stop_requested` says so.
+        without a tick limit.
+        """
+        self.tick_until_end(timeout=maxsize)
+
+    def tick_until_end(self, *, timeout: int = 1_000) -> None:
+        """
+        Differs from :meth:`~cramph.executor.StatechartExecutor.tick_until_end` in also
+        returning once :attr:`stop_requested` says so, checked like
+        :meth:`~cramph.statechart.Statechart.is_ended` before every tick.
         """
         try:
-            while not (self.statechart.is_ended() or self.stop_requested()):
+            for _ in range(timeout):
+                if self.statechart.is_ended() or self.stop_requested():
+                    return
                 self.tick()
                 self.pacer.sleep()
+            if not self.statechart.is_ended():
+                raise TickLimitReachedError(tick_limit=timeout)
         finally:
             self.finish_run()

@@ -147,6 +147,27 @@ def test_a_stop_request_ends_a_statechart_that_never_ends(
     assert executor.tick_count == stop_after_ticks
 
 
+def test_a_stop_request_ends_tick_until_end_before_its_tick_limit(
+    camera_of_the_test: CameraDeliveringFramesOfTheTest,
+) -> None:
+    """
+    Ticking a continuous statechart up to a tick limit stops at a stop request instead
+    of reaching the limit.
+    """
+    stop_after_ticks = 3
+    executor: PerceptionExecutor = compile_perception_executor(
+        engine=create_engine_annotating_frames(
+            camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
+        ),
+        visualization=PerceptionVisualizationContext(),
+        stop_requested=lambda: executor.tick_count == stop_after_ticks,
+    )
+
+    executor.tick_until_end(timeout=10 * stop_after_ticks)
+
+    assert executor.tick_count == stop_after_ticks
+
+
 # %% the tick of compilation
 
 
