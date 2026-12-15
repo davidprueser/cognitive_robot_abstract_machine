@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 from dataclasses import dataclass, field
-from sys import maxsize
 from threading import Event, Thread
 
 import rclpy
-from cramph.executor import TickingExecutorExtension
+from cramph.context import StatechartContext
+from cramph.executor import RealTimePacer, TickingExecutorExtension
 from cramph.visualization import RvizVisualization
 from rclpy.executors import SingleThreadedExecutor
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
@@ -29,7 +29,8 @@ from robokudo.statechart.exceptions import (
     StatechartProcessAlreadyStarted,
     StatechartProcessRunUnavailable,
 )
-from robokudo.statechart.runner import compile_perception_engine
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import VisualizationExecutorExtension
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
 
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
     from rclpy.node import Node
 
     from robokudo.statechart.nodes import PerceptionPipeline
-    from robokudo.statechart.runner import StatechartAnalysisEngine
+    from robokudo.statechart.analysis_engine import StatechartAnalysisEngine
 
 # %% Viewer integration
 
@@ -122,14 +123,10 @@ class StatechartRoboKudo:
     Whether to open an Open3D view alongside the image view.
     """
 
-    continuous: bool = True
-    """
-    Whether to start another pass automatically.
-    """
-
     once: bool = False
     """
-    Whether the process should finish when its first pass reaches an outcome.
+    Whether the process should finish when its first pass reaches an outcome, instead of
+    starting another pass after each one.
     """
 
     world: World = field(init=False)
@@ -147,7 +144,7 @@ class StatechartRoboKudo:
     Executor cleanup owed until the run loop takes ownership of it.
     """
 
-    _statechart_executor: StatechartExecutor | None = field(
+    _statechart_executor: PerceptionExecutor | None = field(
         default=None, init=False, repr=False
     )
     """
@@ -221,19 +218,25 @@ class StatechartRoboKudo:
             engine = self.analysis_engine.build(world=world)
             for camera in engine.cameras.values():
                 cleanup.callback(camera.close)
-            executor = compile_perception_engine(
-                world=world,
-                engine=engine,
-                visualization=visualization,
-                tick_rate=self.tick_rate,
-                continuous=self.continuous,
-                once=self.once,
+            executor = PerceptionExecutor(
+                context=StatechartContext(
+                    world=world, tick_duration=1 / self.tick_rate
+                ),
+                cameras=engine.cameras,
                 stop_requested=self._should_stop,
-                extensions=(viewer_extension,),
+                extensions=[
+                    VisualizationExecutorExtension(visualization=visualization),
+                    viewer_extension,
+                ],
+                pacer=RealTimePacer(),
+            )
+            executor.compile(
+                statechart=engine.create_statechart(
+                    context=executor.context, once=self.once
+                )
             )
             execution_cleanup = cleanup.enter_context(ExitStack())
             execution_cleanup.callback(executor.finish_run)
-            viewer_extension.after_tick(executor=executor)
 
             self.world = world
             self._viewers = viewers
@@ -274,14 +277,11 @@ class StatechartRoboKudo:
         if executor is None or execution_cleanup is None:
             raise StatechartProcessRunUnavailable()
         self._execution_cleanup = None
-        with execution_cleanup:
-            if not executor.statechart.is_ended() and not self._should_stop():
-                # The executor's run loop finishes its chart even if a tick raises.
-                execution_cleanup.pop_all()
-                executor.tick_until_end(timeout=maxsize)
-            if self._should_stop():
-                return None
-            return self._entry_pipeline.life_cycle_state
+        execution_cleanup.pop_all()
+        executor.execute()
+        if self._should_stop():
+            return None
+        return self._entry_pipeline.life_cycle_state
 
     def request_stop(self) -> None:
         """
