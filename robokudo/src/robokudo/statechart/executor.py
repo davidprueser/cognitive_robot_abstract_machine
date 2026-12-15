@@ -89,7 +89,7 @@ class PerceptionExecutor(StatechartExecutor):
                     return
                 self.tick()
                 self.pacer.sleep()
-            if not self.statechart.is_ended():
+            if not (self.statechart.is_ended() or self.stop_requested()):
                 raise TickLimitReachedError(tick_limit=timeout)
         finally:
             self.finish_run()

@@ -170,6 +170,28 @@ def test_a_stop_request_ends_tick_until_end_before_its_tick_limit(
     assert executor.tick_count == stop_after_ticks
 
 
+def test_a_stop_request_on_the_last_allowed_tick_ends_tick_until_end(
+    camera_of_the_test: CameraDeliveringFramesOfTheTest,
+) -> None:
+    """
+    A stop requested by the last tick the limit allows ends the loop without reaching
+    the limit.
+    """
+    stop_after_ticks = 3
+    executor: PerceptionExecutor = compile_perception_executor(
+        engine=create_engine_annotating_frames(
+            camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
+        ),
+        visualization=PerceptionVisualizationContext(),
+        stop_requested=lambda: executor.tick_count == stop_after_ticks,
+    )
+    ticks_before_the_loop = executor.tick_count
+
+    executor.tick_until_end(timeout=stop_after_ticks - ticks_before_the_loop)
+
+    assert executor.tick_count == stop_after_ticks
+
+
 def test_an_executor_refuses_a_context_that_already_holds_cameras(
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
