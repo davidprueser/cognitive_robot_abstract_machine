@@ -12,7 +12,7 @@ from threading import Event, Thread
 
 import rclpy
 from cramph.context import StatechartContext
-from cramph.executor import RealTimePacer, TickingExecutorExtension
+from cramph.executor import RealTimePacer
 from cramph.visualization import RvizVisualization
 from rclpy.executors import SingleThreadedExecutor
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
@@ -30,52 +30,20 @@ from robokudo.statechart.exceptions import (
     StatechartProcessRunUnavailable,
 )
 from robokudo.statechart.executor import PerceptionExecutor
-from robokudo.statechart.executor_extensions import VisualizationExecutorExtension
+from robokudo.statechart.executor_extensions import (
+    ViewerExecutorExtension,
+    VisualizationExecutorExtension,
+)
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
 
 if TYPE_CHECKING:
     from cramph.data_types import LifeCycleValue
-    from cramph.executor import StatechartExecutor
     from cramph.statechart import Statechart
     from rclpy.node import Node
 
     from robokudo.statechart.nodes import PerceptionPipeline
     from robokudo.statechart.analysis_engine import StatechartAnalysisEngine
-
-# %% Viewer integration
-
-
-@dataclass(kw_only=True)
-class ViewerExecutorExtension(TickingExecutorExtension):
-    """
-    Pump the desktop on the executor thread after perception publishes its output.
-    """
-
-    viewers: StatechartViewers | None
-    """
-    Desktop and ROS image viewers, when enabled.
-    """
-
-    world_visualization: RvizVisualization | None
-    """
-    RViz view for a world local to this process.
-    """
-
-    def after_tick(self, *, executor: StatechartExecutor) -> None:
-        """
-        Update the local views at :meth:`TickingExecutorExtension.after_tick`.
-        """
-        world = executor.context.world
-        if (
-            self.world_visualization is not None
-            and world.root is not None
-            and not self.world_visualization.is_rendering
-        ):
-            self.world_visualization.start(world=world)
-        if self.viewers is not None:
-            self.viewers.pump()
-
 
 # %% Process lifecycle
 

@@ -17,6 +17,9 @@ from robokudo.statechart.visualization import PerceptionVisualizationContext
 if TYPE_CHECKING:
     from cramph.context import StatechartContext
     from cramph.executor import Executor, StatechartExecutor
+    from cramph.visualization import RvizVisualization
+
+    from robokudo.vis.statechart_viewers import StatechartViewers
 
 # %% Annotator visualization
 
@@ -67,3 +70,37 @@ class VisualizationExecutorExtension(TickingExecutorExtension):
         :meth:`~cramph.executor.TickingExecutorExtension.after_tick`.
         """
         self.visualization.publish_pending()
+
+
+# %% Viewer integration
+
+
+@dataclass(kw_only=True)
+class ViewerExecutorExtension(TickingExecutorExtension):
+    """
+    Pump the desktop on the executor thread after perception publishes its output.
+    """
+
+    viewers: StatechartViewers | None
+    """
+    Desktop and ROS image viewers, when enabled.
+    """
+
+    world_visualization: RvizVisualization | None
+    """
+    RViz view for a world local to this process.
+    """
+
+    def after_tick(self, *, executor: StatechartExecutor) -> None:
+        """
+        Update the local views at :meth:`TickingExecutorExtension.after_tick`.
+        """
+        world = executor.context.world
+        if (
+            self.world_visualization is not None
+            and world.root is not None
+            and not self.world_visualization.is_rendering
+        ):
+            self.world_visualization.start(world=world)
+        if self.viewers is not None:
+            self.viewers.pump()
