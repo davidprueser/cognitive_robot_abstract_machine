@@ -389,31 +389,34 @@ def test_explicit_redraw_publishes_a_nested_pipeline_before_the_entry_finishes(
     assert nested.life_cycle_state == LifeCycleValue.RUNNING
 
 
-def test_a_key_for_a_displayed_run_is_discarded_after_restart(
+def test_a_key_for_the_displayed_run_reaches_the_annotator_while_the_next_run_runs(
     compile_chart: Callable[..., StatechartExecutor],
     engine: StatechartEngine,
     visualization: PerceptionVisualizationContext,
 ) -> None:
     """
-    Events arriving from a previous snapshot do not reach the current annotator.
+    A key pressed on the displayed snapshot reaches its annotator although the pipeline
+    already started its next run.
     """
     executor = compile_chart()
     tick_to_publication(executor=executor, visualization=visualization)
-    (first,) = visualization.snapshots
+    (displayed,) = visualization.snapshots
+    output = visualization.pipelines[engine.pipeline]
+    for _ in range(20):
+        executor.tick()
+        if output.run_number > displayed.run_number:
+            break
     stage = engine.pipeline.nodes[1]
-    previous_mode = stage.alternate_color
 
-    tick_to_publication(
-        executor=executor, visualization=visualization, run_number=first.run_number + 1
-    )
     visualization.queue_input(
-        snapshot=first,
-        annotator_view_name=first.visualizations[0].annotator_view_name,
+        snapshot=displayed,
+        annotator_view_name=displayed.visualizations[0].annotator_view_name,
         event=KeyInput(key=ord("2")),
     )
     executor.tick()
 
-    assert stage.alternate_color == previous_mode
+    assert output.run_number == displayed.run_number + 1
+    assert stage.alternate_color
 
 
 # %% Worker handoff
