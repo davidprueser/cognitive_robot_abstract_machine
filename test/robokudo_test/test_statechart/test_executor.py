@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import pytest
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
+from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import TickingExecutorExtension
 from semantic_digital_twin.world import World
 
@@ -166,6 +168,25 @@ def test_a_stop_request_ends_tick_until_end_before_its_tick_limit(
     executor.tick_until_end(timeout=10 * stop_after_ticks)
 
     assert executor.tick_count == stop_after_ticks
+
+
+def test_an_executor_refuses_a_context_that_already_holds_cameras(
+    camera_of_the_test: CameraDeliveringFramesOfTheTest,
+) -> None:
+    """
+    The executor's cameras never silently give way to cameras its context already holds.
+    """
+    context = StatechartContext(world=World())
+    context.add_extension(extension=PerceptionContext(camera_interfaces={}))
+
+    with pytest.raises(DuplicateContextExtensionError) as raised:
+        PerceptionExecutor(
+            context=context,
+            cameras={CameraName.CAMERA_OF_THE_TEST: camera_of_the_test},
+            stop_requested=lambda: False,
+        )
+
+    assert raised.value.extension_type is PerceptionContext
 
 
 # %% the tick of compilation

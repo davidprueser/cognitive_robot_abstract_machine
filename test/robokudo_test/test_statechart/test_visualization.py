@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import StatechartExecutor
 from cramph.visualization import WorldVisualization
 from typing_extensions import TYPE_CHECKING, Callable
@@ -34,7 +35,11 @@ from robokudo.statechart.nodes import (
     ThreadedAnnotatorNode,
 )
 from robokudo.statechart.analysis_engine import StatechartEngine
-from robokudo.statechart.executor_extensions import LocalWorldVisualization
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import (
+    LocalWorldVisualization,
+    VisualizationExecutorExtension,
+)
 from robokudo.statechart.visual_nodes import RequestRedraw
 from robokudo.statechart.visualization import (
     AnnotatorVisualizationSnapshot,
@@ -213,6 +218,27 @@ def tick_to_publication(
         ):
             return
     pytest.fail("The executor did not publish the requested run.")
+
+
+def test_the_visualization_extension_refuses_a_context_that_already_holds_one(
+    *, engine: StatechartEngine, visualization: PerceptionVisualizationContext
+) -> None:
+    """
+    The viewers' visualization never silently gives way to one the context already
+    holds, which the annotators would draw into instead.
+    """
+    context = StatechartContext(world=World())
+    context.add_extension(extension=PerceptionVisualizationContext())
+
+    with pytest.raises(DuplicateContextExtensionError) as raised:
+        PerceptionExecutor(
+            context=context,
+            cameras=engine.cameras,
+            stop_requested=lambda: False,
+            extensions=[VisualizationExecutorExtension(visualization=visualization)],
+        )
+
+    assert raised.value.extension_type is PerceptionVisualizationContext
 
 
 # %% Single-pass execution

@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from sys import maxsize
 
-from cramph.exceptions import TickLimitReachedError
+from cramph.exceptions import DuplicateContextExtensionError, TickLimitReachedError
 from cramph.executor import StatechartExecutor
 from typing_extensions import TYPE_CHECKING
 
@@ -41,8 +41,8 @@ class PerceptionExecutor(StatechartExecutor):
 
     stop_requested: Callable[[], bool]
     """
-    Whether :meth:`execute` should return before the next tick; called from the ticking
-    thread, it may read state that other threads set.
+    Whether :meth:`tick_until_end` should return before the next tick; called from the
+    ticking thread, it may read state that other threads set.
     """
 
     def default_context_extensions(self) -> list[ContextExtension]:
@@ -50,7 +50,12 @@ class PerceptionExecutor(StatechartExecutor):
         Differs from
         :meth:`~cramph.executor.StatechartExecutor.default_context_extensions` in
         returning a :class:`.PerceptionContext` holding :attr:`cameras`.
+
+        :raises DuplicateContextExtensionError: If :attr:`context` already holds a
+            :class:`.PerceptionContext`, whose cameras would replace :attr:`cameras`.
         """
+        if self.context.get_extension(extension_type=PerceptionContext) is not None:
+            raise DuplicateContextExtensionError(extension_type=PerceptionContext)
         return [PerceptionContext(camera_interfaces=self.cameras)]
 
     def compile(self, *, statechart: Statechart) -> None:

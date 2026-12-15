@@ -48,8 +48,11 @@ class VisualizationExecutorExtension(TickingExecutorExtension):
     def extend_context(self, *, context: StatechartContext) -> None:
         """
         Gives `context` :attr:`visualization`.
+
+        :raises DuplicateContextExtensionError: If `context` already holds a
+            :class:`.PerceptionVisualizationContext`.
         """
-        context.ensure_extension(extension=self.visualization)
+        context.add_extension(extension=self.visualization)
 
     def after_compile(self, *, executor: Executor) -> None:
         """
