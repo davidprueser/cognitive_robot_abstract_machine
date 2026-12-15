@@ -31,7 +31,7 @@ from robokudo.statechart.exceptions import (
 )
 from robokudo.statechart.executor import PerceptionExecutor
 from robokudo.statechart.executor_extensions import (
-    ViewerExecutorExtension,
+    LocalWorldVisualization,
     VisualizationExecutorExtension,
 )
 from robokudo.statechart.visualization import PerceptionVisualizationContext
@@ -39,6 +39,7 @@ from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
 
 if TYPE_CHECKING:
     from cramph.data_types import LifeCycleValue
+    from cramph.executor import ExecutorExtension
     from cramph.statechart import Statechart
     from rclpy.node import Node
 
@@ -180,9 +181,15 @@ class StatechartRoboKudo:
                     enable_open3d=self.enable_open3d,
                 )
                 cleanup.callback(viewers.close)
-            viewer_extension = ViewerExecutorExtension(
-                viewers=viewers, world_visualization=world_visualization
-            )
+            extensions: list[ExecutorExtension] = [
+                VisualizationExecutorExtension(
+                    visualization=visualization, viewers=viewers
+                )
+            ]
+            if world_visualization is not None:
+                extensions.append(
+                    LocalWorldVisualization(world_visualization=world_visualization)
+                )
             engine = self.analysis_engine.build(world=world)
             for camera in engine.cameras.values():
                 cleanup.callback(camera.close)
@@ -192,10 +199,7 @@ class StatechartRoboKudo:
                 ),
                 cameras=engine.cameras,
                 stop_requested=self._should_stop,
-                extensions=[
-                    VisualizationExecutorExtension(visualization=visualization),
-                    viewer_extension,
-                ],
+                extensions=extensions,
                 pacer=RealTimePacer(),
             )
             executor.compile(

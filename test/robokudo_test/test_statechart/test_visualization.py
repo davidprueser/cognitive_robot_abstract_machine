@@ -13,7 +13,10 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.executor import StatechartExecutor
+from cramph.visualization import WorldVisualization
 from typing_extensions import TYPE_CHECKING, Callable
 
 from open3d.geometry import PointCloud, TriangleMesh
@@ -31,6 +34,7 @@ from robokudo.statechart.nodes import (
     ThreadedAnnotatorNode,
 )
 from robokudo.statechart.analysis_engine import StatechartEngine
+from robokudo.statechart.executor_extensions import LocalWorldVisualization
 from robokudo.statechart.visual_nodes import RequestRedraw
 from robokudo.statechart.visualization import (
     AnnotatorVisualizationSnapshot,
@@ -42,8 +46,11 @@ from robokudo.vis.statechart_viewers import (
     PipelineView,
     RosImageOutputs,
     StatechartViewers,
+    WaitingScreenText,
 )
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.world_entity import Body
 
 from ...cramph_test.dataset.thread_mimics import ThreadsHeldByTheTest
 from ..dataset.camera_mimics import CameraName
@@ -51,12 +58,12 @@ from ._annotator_mimics import (
     AnnotatorRecordingItsCAS,
     SwitchSetByTheTest,
     compile_perception_executor,
+    compile_statechart_holding,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from cramph.executor import StatechartExecutor
     from rclpy.node import Node
 
 # %% Native chart fixture
@@ -156,10 +163,12 @@ def compile_chart(
     """Compile the configured test chart and register its executor cleanup."""
     with ExitStack() as cleanup:
 
-        def compile_executor(*, once: bool = False) -> StatechartExecutor:
+        def compile_executor(
+            *, once: bool = False, viewers: StatechartViewers | None = None
+        ) -> StatechartExecutor:
             """Compile a chart running its pipeline once or after every run."""
             executor = compile_perception_executor(
-                engine=engine, visualization=visualization, once=once
+                engine=engine, visualization=visualization, once=once, viewers=viewers
             )
             cleanup.callback(executor.finish_run)
             return executor
@@ -597,6 +606,31 @@ def test_a_first_pass_failure_redraws_an_already_blank_view(
     display_calls.geometry.assert_not_called()
 
 
+def test_the_viewers_show_a_failed_run_in_the_tick_that_publishes_it(
+    *,
+    compile_chart: Callable[..., StatechartExecutor],
+    engine: StatechartEngine,
+    desktop_viewers: StatechartViewers,
+    display_calls: DisplayCalls,
+) -> None:
+    """
+    The executor shows what a tick published after that tick, without a separate pump.
+    """
+    pipeline = engine.pipeline
+    pipeline.nodes.append(AnnotatorRecordingItsCAS(annotation_succeeds=False))
+    executor = compile_chart(viewers=desktop_viewers)
+    display_calls.text.reset_mock()
+
+    tick_to_pipeline_outcome(
+        executor=executor, pipeline=pipeline, outcome=LifeCycleValue.FAILED
+    )
+
+    assert [call.args[1] for call in display_calls.text.call_args_list] == [
+        WaitingScreenText.WAITING,
+        WaitingScreenText.LAST_RUN_FAILED,
+    ]
+
+
 def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
     *,
     compile_chart: Callable[..., StatechartExecutor],
@@ -738,3 +772,63 @@ def test_key_is_delivered_to_the_annotator_in_the_focused_pipeline(
         False,
         True,
     )
+
+
+# %% World view
+
+
+@dataclass(kw_only=True)
+class WorldVisualizationRecordingItsStarts(WorldVisualization):
+    """
+    Records every world it starts showing, without showing it anywhere.
+    """
+
+    started_worlds: list[World] = field(default_factory=list)
+    """
+    The worlds this visualization started showing, in the order it started them.
+    """
+
+    rendering: bool = False
+    """
+    Whether this visualization shows a world.
+    """
+
+    @property
+    def is_rendering(self) -> bool:
+        return self.rendering
+
+    def _start(self, *, world: World, cleanup: ExitStack) -> None:
+        self.started_worlds.append(world)
+        self.rendering = True
+        cleanup.callback(self._stop_rendering)
+
+    def _stop_rendering(self) -> None:
+        """
+        Mark this visualization as no longer showing a world.
+        """
+        self.rendering = False
+
+
+def test_the_local_world_is_shown_from_the_first_tick_it_has_a_root() -> None:
+    """
+    A world without a root is not shown; it is shown once, from the tick it gains one,
+    until the run ends.
+    """
+    world = World()
+    world_visualization = WorldVisualizationRecordingItsStarts()
+    executor = StatechartExecutor(
+        context=StatechartContext(world=world),
+        extensions=[LocalWorldVisualization(world_visualization=world_visualization)],
+    )
+    compile_statechart_holding(statechart_executor=executor, node=SwitchSetByTheTest())
+    executor.tick()
+    assert world_visualization.started_worlds == []
+
+    with world.modify_world():
+        world.add_body(body=Body(name=PrefixedName(name="root")))
+    executor.tick()
+    executor.tick()
+    assert world_visualization.started_worlds == [world]
+
+    executor.finish_run()
+    assert not world_visualization.is_rendering

@@ -31,9 +31,12 @@ from robokudo.statechart.nodes import (
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.types.core import Query
 from semantic_digital_twin.world import World
-from typing_extensions import Callable
+from typing_extensions import TYPE_CHECKING, Callable
 
 from ..dataset.camera_mimics import CameraName
+
+if TYPE_CHECKING:
+    from robokudo.vis.statechart_viewers import StatechartViewers
 
 # %% errors the annotators raise
 
@@ -286,6 +289,7 @@ def compile_perception_executor(
     world: World | None = None,
     once: bool = False,
     stop_requested: Callable[[], bool] = lambda: False,
+    viewers: StatechartViewers | None = None,
 ) -> PerceptionExecutor:
     """
     Compile the statechart of `engine` in an executor that reads the engine's cameras
@@ -294,12 +298,15 @@ def compile_perception_executor(
     :param world: The world of the statechart, an empty one if not given.
     :param once: Whether the statechart ends after the first run of the pipeline.
     :param stop_requested: Whether the executor should stop before its next tick.
+    :param viewers: The viewers showing `visualization` after every tick, if any.
     """
     executor = PerceptionExecutor(
         context=StatechartContext(world=World() if world is None else world),
         cameras=engine.cameras,
         stop_requested=stop_requested,
-        extensions=[VisualizationExecutorExtension(visualization=visualization)],
+        extensions=[
+            VisualizationExecutorExtension(visualization=visualization, viewers=viewers)
+        ],
     )
     executor.compile(
         statechart=engine.create_statechart(context=executor.context, once=once)
